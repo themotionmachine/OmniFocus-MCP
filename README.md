@@ -81,7 +81,7 @@ Other MCP clients work the same way: launch `npx -y omnifocus-mcp` over stdio.
 
 ## Tools
 
-The server provides 12 tools. Optional parameters are marked.
+The server provides 13 tools. Optional parameters are marked.
 
 ### `query_omnifocus`
 
@@ -212,6 +212,18 @@ Create a tag, optionally nested under an existing parent.
 
 - `name`
 - `parentTagName` / `parentTagID` *(optional; ID takes precedence)*
+- `allowsNextAction` *(optional, default: true)*
+
+### `edit_tag`
+
+Rename, move, or reconfigure a tag.
+
+- `id` or `name`: which tag to edit (id takes precedence; a name must match exactly one tag)
+- `newName` *(optional)*
+- `newParentTagID` / `newParentTagName` *(optional; ID takes precedence)*: move under another tag, or `""` for the top level
+- `allowsNextAction` *(optional)*
+
+At least one change is required.
 
 ### Repeating items
 
