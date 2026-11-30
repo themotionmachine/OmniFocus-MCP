@@ -62,7 +62,9 @@ describe('schema description budget (#105)', () => {
     // Raised from 8200 to 8300 for edit_item's newParentTaskId / position (#138)
     // and newReviewInterval (#139), ~145 chars trimmed to the bone. The headroom
     // before was 52 chars, too little for three new fields. Deliberate, not drift.
-    expect(total).toBeLessThanOrEqual(8300);
+    // Raised from 8300 to 8350 for the get_forecast tool, ~120 chars.
+    // Deliberate, not drift.
+    expect(total).toBeLessThanOrEqual(8350);
   });
 
   it('keeps query_omnifocus — the historical worst offender — under its own budget', () => {

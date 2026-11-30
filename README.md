@@ -81,7 +81,7 @@ Other MCP clients work the same way: launch `npx -y omnifocus-mcp` over stdio.
 
 ## Tools
 
-The server provides 12 tools. Optional parameters are marked.
+The server provides 13 tools. Optional parameters are marked.
 
 ### `query_omnifocus`
 
@@ -186,6 +186,13 @@ Create multiple tasks and projects in one operation. Each item accepts the same 
 ### `batch_remove_items`
 
 Remove multiple tasks or projects in one operation. Each item takes `id` or `name`, plus `itemType`.
+
+### `get_forecast`
+
+What is overdue and what is coming up, grouped by date: due tasks, planned tasks, and tasks becoming available. Dates inherited from a parent or project count. Planned and defer dates before today are not listed.
+
+- `days` *(optional, default: 7, max: 90)*: days to cover, counting today
+- `includeDeferred`, `includePlanned` *(optional, default: true)*
 
 ### `list_perspectives`
 
