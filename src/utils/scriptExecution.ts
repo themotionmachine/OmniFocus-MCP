@@ -353,7 +353,10 @@ export const _escapeContentForTest = (content: string) => escapeContent(content)
 // Function to execute scripts in OmniFocus using the URL scheme
 export async function executeOmniFocusScript(
   scriptPath: string,
-  args?: string[]
+  args?: string[],
+  // Pass false for payloads that write: a timed-out write may have partially
+  // applied, so replaying it is not safe (see runOsascriptFile).
+  options: { retryOnTimeout?: boolean } = {}
 ): Promise<any> {
   const start = Date.now();
   try {
@@ -449,10 +452,11 @@ ${scriptContent}`;
     // Write the JXA script to the temporary file
     writeFileSync(tempFile, jxaScript);
 
-    // Execute the JXA script using osascript (read path — safe to retry on -1712)
+    // Execute the JXA script using osascript (retried on -1712 unless the
+    // caller marks the payload as a write)
     const { stdout, stderr } = await runOsascriptFile(tempFile, {
       language: 'JavaScript',
-      retryOnTimeout: true,
+      retryOnTimeout: options.retryOnTimeout ?? true,
     });
 
     // Clean up the temporary file
