@@ -259,10 +259,13 @@ The two template resources support listing all available values and autocompleti
 
 Prompts are ready-made workflows you start from your MCP client. In Claude Code they appear as slash commands.
 
-| Prompt | What it does | Arguments *(all optional)* |
+| Prompt | What it does | Arguments *(optional unless noted)* |
 |---|---|---|
 | `daily_review` | Overdue, due, planned, flagged, inbox, and review queue, then a focus list | `focusProject`, `includeCompleted` |
 | `weekly_planning` | A day-by-day plan from deadlines, planned work, and reviews | `daysAhead` |
+| `project_breakdown` | Turns a goal into a project, created after you approve it | `goal` (required), `folderName`, `sequential`, `dueDate` |
+| `focus_session` | One task at a time, to do work or clear the inbox | `mode`, `availableMinutes`, `energy` |
+| `code_todo_sync` | Turns code TODO comments into tasks, skipping ones already tracked | `projectName`, `directory`, `tagName` |
 
 ## Server Instructions & Logging
 

@@ -1,10 +1,16 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerDailyReview } from './dailyReview.js';
 import { registerWeeklyPlanning } from './weeklyPlanning.js';
+import { registerProjectBreakdown } from './projectBreakdown.js';
+import { registerFocusSession } from './focusSession.js';
+import { registerCodeTodoSync } from './codeTodoSync.js';
 
 export function registerPrompts(server: McpServer): void {
   registerDailyReview(server);
   registerWeeklyPlanning(server);
+  registerProjectBreakdown(server);
+  registerFocusSession(server);
+  registerCodeTodoSync(server);
   acceptMissingArguments(server);
 }
 
