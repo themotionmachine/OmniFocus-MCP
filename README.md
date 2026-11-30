@@ -81,7 +81,7 @@ Other MCP clients work the same way: launch `npx -y omnifocus-mcp` over stdio.
 
 ## Tools
 
-The server provides 12 tools. Optional parameters are marked.
+The server provides 13 tools. Optional parameters are marked.
 
 ### `query_omnifocus`
 
@@ -212,6 +212,14 @@ Create a tag, optionally nested under an existing parent.
 
 - `name`
 - `parentTagName` / `parentTagID` *(optional; ID takes precedence)*
+
+### `delete_tag`
+
+Delete a tag. This cannot be reverted through the server.
+
+- `id` or `name`: which tag to delete (id takes precedence; a name must match exactly one tag)
+- `includeChildren` *(optional)*: required if the tag has child tags, which are deleted with it
+- `reassignToTagID` / `reassignToTagName` *(optional)*: add this existing tag to every item carrying a deleted tag before deleting
 
 ### Repeating items
 
