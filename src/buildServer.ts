@@ -4,6 +4,7 @@ import { SetLevelRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { Logger } from './utils/logger.js';
 import { setScriptLogger } from './utils/scriptExecution.js';
 import { registerResources } from './resources/index.js';
+import { registerPrompts } from './prompts/index.js';
 import { withUpgradeNudge } from './daemon/upgradeNudge.js';
 
 // Import tool definitions
@@ -70,7 +71,7 @@ export interface BuiltServer {
 }
 
 /**
- * Build a fully-registered OmniFocus MCP server (tools + resources + logging).
+ * Build a fully-registered OmniFocus MCP server (tools + resources + prompts + logging).
  *
  * Caller owns the transport. Note the logger side-effect below.
  */
@@ -99,6 +100,7 @@ export function createOmniFocusServer(): BuiltServer {
   });
 
   registerResources(server, logger);
+  registerPrompts(server);
 
   server.tool(
     "dump_database",
