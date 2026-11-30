@@ -5,7 +5,8 @@ import { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.j
 export const schema = z.object({
   name: z.string().describe("Name of the tag to create"),
   parentTagName: z.string().optional().describe("Name of an existing tag to nest the new tag under. Ignored if parentTagID is provided."),
-  parentTagID: z.string().optional().describe("ID of an existing tag to nest the new tag under. Takes precedence over parentTagName.")
+  parentTagID: z.string().optional().describe("ID of an existing tag to nest the new tag under. Takes precedence over parentTagName."),
+  allowsNextAction: z.boolean().optional().describe("Default: true")
 });
 
 export async function handler(args: z.infer<typeof schema>, extra: RequestHandlerExtra) {
@@ -13,7 +14,8 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
     const result = await createTag({
       name: args.name,
       parentTagName: args.parentTagName,
-      parentTagID: args.parentTagID
+      parentTagID: args.parentTagID,
+      allowsNextAction: args.allowsNextAction
     });
 
     if (result.success) {
