@@ -213,6 +213,14 @@ Create a tag, optionally nested under an existing parent.
 - `name`
 - `parentTagName` / `parentTagID` *(optional; ID takes precedence)*
 
+### `create_folder`
+
+Create a folder at the top level or inside an existing folder. If the parent already has an active folder with that name, it is reused rather than duplicated, so a retry is safe.
+
+- `name` *(may not contain `/`, which separates folder paths)*
+- `parentFolderName` / `parentFolderID` *(optional; a name or path like `Work/Clients`; ID takes precedence)*
+- `ifExists` *(optional)*: `reuse` (default) returns the existing folder's id; `error` refuses
+
 ### Repeating items
 
 `add_omnifocus_task`, `add_project`, and each item in `batch_add_items` accept a `repeat` object; `edit_item` accepts `newRepeat`. You describe the schedule and the server compiles the ICS recurrence rule, so you never hand-write an RRULE.
