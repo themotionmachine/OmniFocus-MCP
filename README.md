@@ -158,6 +158,15 @@ Rules for nesting and ordering:
 
 At least one editable field is required — a call with only `id`/`name`/`itemType` is refused rather than reported as a successful no-op. Unrecognized argument keys (a `note` typo for `newNote`, say) are rejected by every tool with the key named in the error, instead of being silently dropped.
 
+### `add_attachment`
+
+Attach a file from this Mac to a task or project. The server reads the file and embeds it in the OmniFocus database, so it syncs with everything else, under the file's own name.
+
+- `id` and `itemType` (`task` or `project`)
+- `filePath`: absolute path to a regular file, 50 MB at most
+
+The result names the attachment and how many the item now has. The write is read back: an attachment that doesn't land with the file's exact size is reported as a failure.
+
 ### `remove_item`
 
 Remove a task or project.
