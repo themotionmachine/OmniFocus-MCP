@@ -122,3 +122,16 @@ describe('addProject generateAppleScript', () => {
     });
   });
 });
+
+describe('addProject "Complete with last action"', () => {
+  it('sets it on or off when given', () => {
+    expect(generateAppleScript(makeParams({ completedByChildren: true })))
+      .toContain('set completed by children of newProject to true');
+    expect(generateAppleScript(makeParams({ completedByChildren: false })))
+      .toContain('set completed by children of newProject to false');
+  });
+
+  it("leaves OmniFocus's default alone when not given", () => {
+    expect(generateAppleScript(makeParams())).not.toContain('completed by children');
+  });
+});

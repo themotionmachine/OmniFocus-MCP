@@ -14,6 +14,7 @@ export const schema = z.object({
   tags: z.array(z.string()).optional().describe("Tag names to assign"),
   folderName: z.string().optional().describe("Folder to place the project in (root if omitted)"),
   sequential: z.boolean().optional().describe("Make tasks sequential (default: false)"),
+  completedByChildren: z.boolean().optional().describe("Complete with last task"),
   repeat: repeatShape.optional()
 });
 

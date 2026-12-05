@@ -22,6 +22,7 @@ export interface AddProjectParams {
   tags?: string[]; // Tag names
   folderName?: string; // Folder name or path (e.g. "Work/Engineering") to add project to
   sequential?: boolean; // Whether tasks should be sequential or parallel
+  completedByChildren?: boolean; // "Complete with last action": complete when the last task is done
   repeat?: RepetitionSpec; // Repetition rule (#116)
 }
 
@@ -90,6 +91,7 @@ export function generateAppleScript(params: AddProjectParams): string {
         ${flagged ? `set flagged of newProject to true` : ''}
         ${estimatedMinutes ? `set estimated minutes of newProject to ${estimatedMinutes}` : ''}
         ${`set sequential of newProject to ${sequential}`}
+        ${params.completedByChildren !== undefined ? `set completed by children of newProject to ${params.completedByChildren}` : ''}
         ${params.repeat ? `
           -- Set the repetition rule (#116) after the dates; see repetitionRuleScript.
           ${repetitionRuleScript('newProject', params.repeat, { isProject: true })}` : ''}

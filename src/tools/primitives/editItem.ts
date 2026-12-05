@@ -41,6 +41,7 @@ export interface EditItemParams {
   newPlannedDate?: string;      // New planned date in ISO format (empty string to clear, tasks only)
   newFlagged?: boolean;         // New flagged status (false to remove flag, true to add flag)
   newEstimatedMinutes?: number; // New estimated minutes
+  newCompletedByChildren?: boolean; // "Complete with last action": complete when the last child is done
   newRepeat?: RepetitionSpec | null; // New repetition rule; null clears it (#116)
   
   // Task-specific fields
@@ -215,6 +216,17 @@ export function generateAppleScript(params: EditItemParams): string {
         ${params.allowPastOccurrence ? '' : generateOccurrenceGuardScript('foundItem', `{\\"success\\":false,\\"error\\":\\"This is a completed occurrence of a repeating item, not a duplicate. Mutating it can cascade through the live repeat chain. Query without includeCompleted to get the live occurrence, or pass allowPastOccurrence: true if you really mean this one.\\"}`)}
 `;
   
+  // "Complete with last action" never applies to a single-action list, which
+  // can carry the flag but never completes itself. Refuse before any other
+  // change lands, so a combined edit can't half-apply.
+  if (itemType === 'project' && params.newCompletedByChildren !== undefined) {
+    script += `
+        if singleton action holder of foundItem then
+          return "{\\\"success\\\":false,\\\"error\\\":\\\"Complete with last action does not apply to a single-action list.\\\"}"
+        end if
+`;
+  }
+
   // Common property updates for both tasks and projects
   if (params.newName !== undefined) {
     script += `
@@ -294,6 +306,15 @@ export function generateAppleScript(params: EditItemParams): string {
     }
   }
 
+  // "Complete with last action": an action group or a project completes itself
+  // when its last remaining child is done. Tasks and projects both carry it.
+  if (params.newCompletedByChildren !== undefined) {
+    script += `
+        -- Update "Complete with last action"
+        set completed by children of foundItem to ${params.newCompletedByChildren}
+        set end of changedProperties to "complete with last action (${params.newCompletedByChildren ? 'on' : 'off'})"
+`;
+  }
 
   // Tag operations apply to both tasks and projects (OmniFocus supports tags on
   // projects too). Kept in the common section so project edits aren't a no-op.
