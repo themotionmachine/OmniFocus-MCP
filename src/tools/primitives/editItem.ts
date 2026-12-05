@@ -58,6 +58,7 @@ export interface EditItemParams {
   newProjectStatus?: ProjectStatus; // New status for projects
   markReviewed?: boolean;       // Mark the project as reviewed (advances next review date)
   newReviewInterval?: ReviewIntervalSpec; // How often the project comes up for review (#139)
+  newSingleActionList?: boolean; // Make the project a single-action list, or turn one back into a parallel project
   allowPastOccurrence?: boolean; // Opt in to mutating a completed repeat occurrence (#124)
 }
 
@@ -79,6 +80,14 @@ export function validateEditParams(params: EditItemParams): string | null {
   }
   if (params.itemType === 'task' && params.newReviewInterval !== undefined) {
     return 'newReviewInterval applies to projects only.';
+  }
+  if (params.itemType === 'task' && params.newSingleActionList !== undefined) {
+    return 'newSingleActionList applies to projects only.';
+  }
+  // OmniFocus refuses a sequential single-action list outright; say so before
+  // any other change in the call lands.
+  if (params.newSingleActionList === true && params.newSequential === true) {
+    return 'A single-action list cannot be sequential: pass newSingleActionList or newSequential, not both.';
   }
   return null;
 }
@@ -232,6 +241,19 @@ export function generateAppleScript(params: EditItemParams): string {
 `;
   }
   
+  // Single-action list (projects only; validated above). Turning it on drops
+  // `sequential`; turning it off leaves a parallel project. OmniFocus keeps the
+  // three project types exclusive and rejects `sequential` on a single-action
+  // list, so this runs before any sequencing change in the same call: "turn it
+  // off and make it sequential" has to turn it off first. Verified live.
+  if (itemType === 'project' && params.newSingleActionList !== undefined) {
+    script += `
+        -- Update single-action list
+        set singleton action holder of foundItem to ${params.newSingleActionList}
+        set end of changedProperties to "${params.newSingleActionList ? 'single-action list' : 'no longer a single-action list'}"
+`;
+  }
+
   // Add date assignments (using pre-constructed dates)
   if (dateAssignments['due date']) {
     script += `

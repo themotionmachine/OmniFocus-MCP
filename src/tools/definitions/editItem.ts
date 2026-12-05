@@ -40,6 +40,7 @@ export const schema = z.object({
     steps: z.number().int().min(1),
     unit: z.enum(['day', 'week', 'month', 'year']),
   }).optional().describe("Review every N units (projects only)"),
+  newSingleActionList: z.boolean().optional().describe("Make a single-action list; false = parallel project"),
   allowPastOccurrence: z.boolean().optional().describe("Allow mutating a completed occurrence of a repeating item (refused by default — it can cascade through the live repeat chain)")
 });
 

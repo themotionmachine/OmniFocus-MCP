@@ -454,3 +454,31 @@ describe('newReviewInterval (#139)', () => {
     );
   });
 });
+
+describe('newSingleActionList', () => {
+  it('turns a project into a single-action list, or back into a parallel project', () => {
+    const on = generateAppleScript({ itemType: 'project', id: 'P1', newSingleActionList: true });
+    expect(on).toContain('set singleton action holder of foundItem to true');
+    expect(on).toContain('set end of changedProperties to "single-action list"');
+    const off = generateAppleScript({ itemType: 'project', id: 'P1', newSingleActionList: false });
+    expect(off).toContain('set singleton action holder of foundItem to false');
+    expect(off).toContain('set end of changedProperties to "no longer a single-action list"');
+  });
+
+  it('refuses it on a task', () => {
+    expect(() => generateAppleScript(makeParams({ newSingleActionList: true }))).toThrow(/projects only/);
+  });
+
+  it('refuses it together with newSequential: true', () => {
+    expect(() =>
+      generateAppleScript({ itemType: 'project', id: 'P1', newSingleActionList: true, newSequential: true })
+    ).toThrow(/cannot be sequential/);
+  });
+
+  it('turns it off before making the project sequential, which OmniFocus would otherwise reject', () => {
+    const script = generateAppleScript({ itemType: 'project', id: 'P1', newSingleActionList: false, newSequential: true });
+    const off = script.indexOf('set singleton action holder of foundItem to false');
+    expect(off).toBeGreaterThan(-1);
+    expect(off).toBeLessThan(script.indexOf('set sequential of foundItem to true'));
+  });
+});

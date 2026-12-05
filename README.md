@@ -131,6 +131,7 @@ Create a new project.
 
 - `name`
 - `folderName` *(optional)*: folder to place the project in
+- `singleActionList` *(optional)*: create a single-action list, the home for an area's actions that belong to no project. It can't also be `sequential`.
 - `sequential` *(optional)*: whether tasks must be completed in order
 - `note`, `dueDate`, `deferDate`, `flagged`, `estimatedMinutes`, `tags`, `repeat` *(all optional)*
 
@@ -155,6 +156,8 @@ Rules for nesting and ordering:
 - `newParentTaskId` can't be combined with `newProjectName` (the parent decides the project). `position` can: the task is moved to the project, then placed.
 - Both fields are for tasks only, and `newReviewInterval` is for projects only. Passing one on the wrong item type is an error, not a silent skip.
 - The result names what was stored, e.g. `parent (moved under Plan launch), position (after hZ3kP1x)` or `review interval (every 2 weeks)`. `query_omnifocus` reports the interval back in the same words (`reviewInterval: "2 weeks"`).
+
+Single-action lists: `newSingleActionList: true` turns a project into one, dropping any sequencing; `false` turns one back into a parallel project. It is for projects only, and can't be combined with `newSequential: true`, since OmniFocus doesn't allow a sequential single-action list.
 
 At least one editable field is required — a call with only `id`/`name`/`itemType` is refused rather than reported as a successful no-op. Unrecognized argument keys (a `note` typo for `newNote`, say) are rejected by every tool with the key named in the error, instead of being silently dropped.
 

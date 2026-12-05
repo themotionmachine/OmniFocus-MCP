@@ -122,3 +122,23 @@ describe('addProject generateAppleScript', () => {
     });
   });
 });
+
+describe('addProject single-action lists', () => {
+  it('makes a single-action list after setting sequential, which it overrides', () => {
+    const script = generateAppleScript(makeParams({ singleActionList: true }));
+    expect(script).toContain('set singleton action holder of newProject to true');
+    expect(script.indexOf('set singleton action holder')).toBeGreaterThan(script.indexOf('set sequential of newProject'));
+    expect(script.indexOf('set singleton action holder')).toBeLessThan(script.indexOf('set projectId to id of newProject'));
+  });
+
+  it('leaves an ordinary project alone', () => {
+    expect(generateAppleScript(makeParams())).not.toContain('singleton action holder');
+    expect(generateAppleScript(makeParams({ singleActionList: false }))).not.toContain('singleton action holder');
+  });
+
+  it('refuses a sequential single-action list before creating anything', () => {
+    expect(() => generateAppleScript(makeParams({ singleActionList: true, sequential: true }))).toThrow(
+      /cannot be sequential/
+    );
+  });
+});
