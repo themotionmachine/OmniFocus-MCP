@@ -243,9 +243,16 @@ function formatTasks(tasks: any[]): string {
       parts.push(`[children: ${task.childIds.join(', ')}]`);
     }
 
-    // Sequencing only matters for action groups (tasks with children).
-    if (task.sequential !== undefined && task.hasChildren) {
+    // Sequencing and "Complete with last action" only matter for action groups
+    // (tasks with children). Hide them only for a task known to have none: when
+    // hasChildren wasn't requested, a field asked for and rendered as nothing
+    // reads as null (#95).
+    const mayBeGroup = task.hasChildren !== false;
+    if (task.sequential !== undefined && mayBeGroup) {
       parts.push(task.sequential ? '[sequential]' : '[parallel]');
+    }
+    if (typeof task.completedByChildren === 'boolean' && mayBeGroup) {
+      parts.push(task.completedByChildren ? '[complete with last action]' : '[not complete with last action]');
     }
 
     // Metadata dates if requested
@@ -285,8 +292,19 @@ function formatProjects(projects: any[]): string {
     const due = project.dueDate ? ` [due: ${formatDate(project.dueDate)}]` : '';
     const review = project.nextReviewDate ? ` [review: ${formatDate(project.nextReviewDate)}]` : '';
     const reviewInterval = project.reviewInterval ? ` [review every: ${project.reviewInterval}]` : '';
-    const sequencing = project.sequential !== undefined
-      ? (project.sequential ? ' [sequential]' : ' [parallel]')
+    // A single-action list has no sequencing of its own, so it says what it is
+    // instead. Without `sequential` alongside, a requested `false` still renders,
+    // rather than vanishing like a field never asked for (#95).
+    const sequencing = project.containsSingletonActions === true
+      ? ' [single-action list]'
+      : project.sequential !== undefined
+        ? (project.sequential ? ' [sequential]' : ' [parallel]')
+        : project.containsSingletonActions === false ? ' [not a single-action list]' : '';
+    // "Complete with last action" applies only to parallel and sequential
+    // projects. A single-action list can carry the flag checked, but it never
+    // completes itself, so the flag is left out there rather than misread.
+    const completion = typeof project.completedByChildren === 'boolean' && project.containsSingletonActions !== true
+      ? (project.completedByChildren ? ' [complete with last action]' : ' [not complete with last action]')
       : '';
 
     const id = project.id ? ` [${project.id}]` : '';
@@ -294,7 +312,7 @@ function formatProjects(projects: any[]): string {
 
     const pastOccurrence = project.isPastOccurrence ? ' ⟲ past occurrence — not a duplicate' : '';
 
-    let result = `P: ${flagged}${project.name}${id}${status}${due}${review}${reviewInterval}${sequencing}${folder}${taskCount}${tags}${pastOccurrence}`;
+    let result = `P: ${flagged}${project.name}${id}${status}${due}${review}${reviewInterval}${sequencing}${completion}${folder}${taskCount}${tags}${pastOccurrence}`;
 
     // Add note on a new line if present
     if (project.note) {
