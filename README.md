@@ -145,6 +145,7 @@ Edit an existing task or project. Also the way to **move** items — set `newPro
 - Tasks, nesting and order: `newParentTaskId` puts the task under another task (an action group), keeping its id and anything that links to it; `""` returns it to the top level of its project, or of the inbox if it has no project. `position` places it among its siblings: `"beginning"`, `"end"`, `{"before": "<id>"}` or `{"after": "<id>"}`.
 - Projects: `newProjectStatus` (`active`, `completed`, `dropped`, `onHold`), `newFolderName`, `newSequential`, `newReviewInterval` (`{"steps": 2, "unit": "week"}`; units `day`, `week`, `month`, `year`), `markReviewed` (sets the next review date based on the project's review interval, including one set in the same call)
 - Repetition: `newRepeat` sets a new rule (same shape as `repeat` on create); `newRepeat: null` clears it
+- `newFolderName`, `newProjectStatus`, `markReviewed` and `newReviewInterval` sent with `itemType: "task"` are refused with an error rather than skipped
 
 Rules for nesting and ordering:
 

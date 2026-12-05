@@ -33,8 +33,8 @@ export const schema = z.object({
 
   // Project-specific fields
   newSequential: z.boolean().optional().describe("Make the project sequential"),
-  newFolderName: z.string().optional().describe("Move the project to this folder"),
-  newProjectStatus: z.enum(['active', 'completed', 'dropped', 'onHold']).optional().describe("New project status"),
+  newFolderName: z.string().optional().describe("Move the project to this folder (projects only)"),
+  newProjectStatus: z.enum(['active', 'completed', 'dropped', 'onHold']).optional().describe("New project status (projects only)"),
   markReviewed: z.boolean().optional().describe("true marks the project reviewed, scheduling the next review from its review interval (projects only)"),
   newReviewInterval: z.object({
     steps: z.number().int().min(1),
