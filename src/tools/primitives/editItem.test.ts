@@ -454,3 +454,33 @@ describe('newReviewInterval (#139)', () => {
     );
   });
 });
+
+describe('newCompletedByChildren ("Complete with last action")', () => {
+  it('sets it on a task, an action group', () => {
+    const script = generateAppleScript(makeParams({ id: 'T1', newCompletedByChildren: true }));
+    expect(script).toContain('set completed by children of foundItem to true');
+    expect(script).toContain('complete with last action (on)');
+    expect(script).not.toContain('singleton action holder');
+  });
+
+  it('sets it on a project after checking it is not a single-action list', () => {
+    const script = generateAppleScript({ itemType: 'project', id: 'P1', newCompletedByChildren: false });
+    expect(script).toContain('set completed by children of foundItem to false');
+    expect(script).toContain('complete with last action (off)');
+    expect(script).toContain('if singleton action holder of foundItem then');
+    expect(script).toContain('Complete with last action does not apply to a single-action list.');
+  });
+
+  it('refuses on a single-action list before any other change lands', () => {
+    const script = generateAppleScript({ itemType: 'project', id: 'P1', newName: 'Renamed', newCompletedByChildren: true });
+    const guard = script.indexOf('if singleton action holder of foundItem then');
+    expect(guard).toBeGreaterThan(script.indexOf('This is a completed occurrence'));
+    expect(guard).toBeLessThan(script.indexOf('set name of foundItem'));
+  });
+
+  it('emits nothing when not given', () => {
+    const script = generateAppleScript({ itemType: 'project', id: 'P1', newName: 'x' });
+    expect(script).not.toContain('completed by children');
+    expect(script).not.toContain('singleton action holder');
+  });
+});

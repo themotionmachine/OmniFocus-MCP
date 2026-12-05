@@ -132,6 +132,7 @@ Create a new project.
 - `name`
 - `folderName` *(optional)*: folder to place the project in
 - `sequential` *(optional)*: whether tasks must be completed in order
+- `completedByChildren` *(optional)*: "Complete with last action", so the project completes itself when its last task is done
 - `note`, `dueDate`, `deferDate`, `flagged`, `estimatedMinutes`, `tags`, `repeat` *(all optional)*
 
 ### `edit_item`
@@ -142,6 +143,7 @@ Edit an existing task or project. Also the way to **move** items — set `newPro
 - `itemType`: `task` or `project`
 - Common: `newName`, `newNote`, `newDueDate`, `newDeferDate`, `newFlagged`, `newEstimatedMinutes` (dates in ISO format; empty string clears)
 - Tasks: `newStatus` (`incomplete`, `completed`, `dropped`, `skipped` — skipped only for repeating tasks), `addTags`, `removeTags`, `replaceTags`, `newProjectName`, `newPlannedDate`
+- Complete with last action: `newCompletedByChildren` on a task (an action group) or a project. A single-action list never completes itself, so setting it there is refused.
 - Tasks, nesting and order: `newParentTaskId` puts the task under another task (an action group), keeping its id and anything that links to it; `""` returns it to the top level of its project, or of the inbox if it has no project. `position` places it among its siblings: `"beginning"`, `"end"`, `{"before": "<id>"}` or `{"after": "<id>"}`.
 - Projects: `newProjectStatus` (`active`, `completed`, `dropped`, `onHold`), `newFolderName`, `newSequential`, `newReviewInterval` (`{"steps": 2, "unit": "week"}`; units `day`, `week`, `month`, `year`), `markReviewed` (sets the next review date based on the project's review interval, including one set in the same call)
 - Repetition: `newRepeat` sets a new rule (same shape as `repeat` on create); `newRepeat: null` clears it

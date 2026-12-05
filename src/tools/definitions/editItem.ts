@@ -16,6 +16,7 @@ export const schema = z.object({
   newPlannedDate: z.string().optional().describe("New planned date (ISO; \"\" clears; tasks only)"),
   newFlagged: z.boolean().optional().describe("Set flagged status"),
   newEstimatedMinutes: z.number().optional().describe("New time estimate in minutes"),
+  newCompletedByChildren: z.boolean().optional().describe("Complete with last child (not single-action lists)"),
   newRepeat: repeatShape.nullable().optional().describe("New repetition rule; null clears it"),
 
   // Task-specific fields
