@@ -128,3 +128,12 @@ describe('verifyPersistedWithRetries (issue #57 persistence guard)', () => {
     expect(probe).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('addOmniFocusTask placement under an inbox parent', () => {
+  it('counts a container of class "inbox task" as a parent, like "task"', () => {
+    const script = generateAppleScript({ name: 'Child', parentTaskId: 'inboxParent1' });
+    expect(script).toContain('else if cclass is "task" or cclass is "inbox task" then');
+    // The container must still be the requested parent to count as one.
+    expect(script).toContain('if ctrId is equal to parentId then');
+  });
+});
