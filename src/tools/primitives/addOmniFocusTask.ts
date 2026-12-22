@@ -186,7 +186,10 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
           set ctrId to id of ctr as string
           if cclass is "project" then
             set placement to "project"
-          else if cclass is "task" then
+          -- A subtask of an inbox task sits in a container of class "inbox task".
+          -- Missing it here reported "inbox" for a correctly nested task, and the
+          -- handler warned "Parent not found" for a write that had worked.
+          else if cclass is "task" or cclass is "inbox task" then
             if parentTask is not missing value then
               set parentId to id of parentTask as string
               if ctrId is equal to parentId then
