@@ -42,7 +42,8 @@ export interface EditItemParams {
   newFlagged?: boolean;         // New flagged status (false to remove flag, true to add flag)
   newEstimatedMinutes?: number; // New estimated minutes
   newRepeat?: RepetitionSpec | null; // New repetition rule; null clears it (#116)
-  
+  newSequential?: boolean;      // Whether a task's subtasks, or a project's tasks, must be done in order
+
   // Task-specific fields
   newStatus?: TaskStatus;       // New status for tasks (incomplete, completed, dropped, skipped - skipped requires repeating task)
   addTags?: string[];           // Tags to add to the task
@@ -53,7 +54,6 @@ export interface EditItemParams {
   position?: TaskPosition;      // Place among siblings in the target container (#138)
   
   // Project-specific fields
-  newSequential?: boolean;      // Whether the project should be sequential
   newFolderName?: string;       // New folder to move the project to
   newProjectStatus?: ProjectStatus; // New status for projects
   markReviewed?: boolean;       // Mark the project as reviewed (advances next review date)
@@ -273,6 +273,16 @@ export function generateAppleScript(params: EditItemParams): string {
 `;
   }
 
+  // Tasks and projects both carry `sequential`: a sequential task's subtasks,
+  // like a sequential project's tasks, become available one at a time.
+  if (params.newSequential !== undefined) {
+    script += `
+        -- Update sequential status
+        set sequential of foundItem to ${params.newSequential}
+        set end of changedProperties to "sequential"
+`;
+  }
+
   // Repetition rule (#116). `null` clears — chosen over the dates' empty-string
   // convention because the value is an object, so there is no empty form of it.
   // Applies to tasks and projects alike; both can repeat.
@@ -452,15 +462,6 @@ export function generateAppleScript(params: EditItemParams): string {
 
   // Project-specific updates
   if (itemType === 'project') {
-    // Update sequential status
-    if (params.newSequential !== undefined) {
-      script += `
-        -- Update sequential status
-        set sequential of foundItem to ${params.newSequential}
-        set end of changedProperties to "sequential"
-`;
-    }
-    
     // Update project status. OmniFocus rejects setting status to done/dropped
     // directly — those transitions require the mark complete/mark dropped verbs.
     if (params.newProjectStatus !== undefined) {

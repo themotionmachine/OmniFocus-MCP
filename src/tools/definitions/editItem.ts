@@ -17,6 +17,7 @@ export const schema = z.object({
   newFlagged: z.boolean().optional().describe("Set flagged status"),
   newEstimatedMinutes: z.number().optional().describe("New time estimate in minutes"),
   newRepeat: repeatShape.nullable().optional().describe("New repetition rule; null clears it"),
+  newSequential: z.boolean().optional().describe("Make a task's subtasks, or a project's tasks, available one at a time"),
 
   // Task-specific fields
   newStatus: z.enum(['incomplete', 'completed', 'dropped', 'skipped']).optional().describe("New task status. 'skipped' (repeating tasks only) completes the occurrence to trigger the next repeat, then drops the instance"),
@@ -32,7 +33,6 @@ export const schema = z.object({
   ]).optional().describe("Order among siblings; {before|after: id} (tasks only)"),
 
   // Project-specific fields
-  newSequential: z.boolean().optional().describe("Make the project sequential"),
   newFolderName: z.string().optional().describe("Move the project to this folder"),
   newProjectStatus: z.enum(['active', 'completed', 'dropped', 'onHold']).optional().describe("New project status"),
   markReviewed: z.boolean().optional().describe("true marks the project reviewed, scheduling the next review from its review interval (projects only)"),

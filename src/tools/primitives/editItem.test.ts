@@ -454,3 +454,23 @@ describe('newReviewInterval (#139)', () => {
     );
   });
 });
+
+describe('newSequential on a task', () => {
+  it('generates sequential update for a task', () => {
+    const script = generateAppleScript(makeParams({ id: 'T1', newSequential: true }));
+    expect(script).toContain('set sequential of foundItem to true');
+    expect(script).toContain('set end of changedProperties to "sequential"');
+  });
+
+  it('generates sequential update for a task when turning it off', () => {
+    const script = generateAppleScript(makeParams({ id: 'T1', newSequential: false }));
+    expect(script).toContain('set sequential of foundItem to false');
+  });
+
+  it('runs after the #124 guard', () => {
+    const script = generateAppleScript(makeParams({ id: 'T1', newSequential: true }));
+    expect(script.indexOf('set sequential of foundItem')).toBeGreaterThan(
+      script.indexOf('This is a completed occurrence')
+    );
+  });
+});
