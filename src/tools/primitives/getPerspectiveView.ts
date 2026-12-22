@@ -20,6 +20,8 @@ export interface ForecastOrderInfo {
   orderSource: ForecastOrderSource;
   customOrderedCount: number;
   totalCount: number;
+  /** Overdue tasks that sit in Forecast's Past column, so aren't in the items. */
+  overdueNotShownCount: number;
   settingErrors?: Record<string, string>;
 }
 
@@ -56,6 +58,8 @@ export function resolveForecastResult(
     settings: Record<string, unknown>;
     candidates: ForecastCandidate[];
     settingErrors?: Record<string, string>;
+    /** Overdue tasks the script counted instead of sending as candidates. */
+    overdueBeforeWindow?: number;
   },
   now: Date,
 ): { items: Record<string, unknown>[]; info: ForecastOrderInfo } {
@@ -74,6 +78,7 @@ export function resolveForecastResult(
       orderSource: today.orderSource,
       customOrderedCount: today.customOrderedCount,
       totalCount: items.length,
+      overdueNotShownCount: today.overdueNotShownCount + (forecast.overdueBeforeWindow ?? 0),
       settingErrors: forecast.settingErrors,
     },
   };

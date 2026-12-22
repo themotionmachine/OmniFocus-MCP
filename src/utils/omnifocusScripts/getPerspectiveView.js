@@ -687,6 +687,9 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
         const windowEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2);
         const inWindow = (d) => Boolean(d && d >= windowStart && d < windowEnd);
         const candidates = [];
+        // Overdue tasks from before the window are only counted, not returned:
+        // Node adds the candidates it finds overdue and not in Today.
+        let overdueBeforeWindow = 0;
         flattenedTasks.forEach((task) => {
           tasksEvaluated++;
           if (
@@ -717,7 +720,12 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
             inWindow(task.effectiveDeferDate) ||
             inWindow(notificationDate) ||
             (blessedTagId && tagIds.includes(blessedTagId));
-          if (!relevant) return;
+          if (!relevant) {
+            if (task.effectiveDueDate && task.effectiveDueDate < windowStart) {
+              overdueBeforeWindow++;
+            }
+            return;
+          }
           const details = getTaskDetails(task);
           details.effectivePlannedDate = formatDate(task.effectivePlannedDate);
           details.effectiveDueDate = formatDate(task.effectiveDueDate);
@@ -734,6 +742,7 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
             settings: forecastSettings,
             settingErrors: Object.keys(settingErrors).length ? settingErrors : undefined,
             candidates: candidates,
+            overdueBeforeWindow: overdueBeforeWindow,
           },
           debug: { rules: null, tasksEvaluated: tasksEvaluated },
         });

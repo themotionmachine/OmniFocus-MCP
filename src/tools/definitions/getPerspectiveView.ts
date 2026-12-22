@@ -18,6 +18,9 @@ export function forecastOrderLine(info: ForecastOrderInfo): string {
   } else {
     line = 'Today, sorted by time (no custom Forecast order for today).';
   }
+  if (info.overdueNotShownCount > 0) {
+    line += ` ${info.overdueNotShownCount} overdue, not shown.`;
+  }
   if (info.settingErrors && Object.keys(info.settingErrors).length > 0) {
     line += ` ⚠️ Could not read settings: ${Object.keys(info.settingErrors).join(', ')}; defaults used.`;
   }

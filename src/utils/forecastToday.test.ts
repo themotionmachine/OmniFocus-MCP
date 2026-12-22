@@ -9,7 +9,7 @@ import {
   forecastTodayReasons,
   resolveForecastSettings,
 } from './forecastToday.js';
-import { formatDateLocal } from './dateSerialization.js';
+import { formatDateLocal, JXA_FORMAT_DATE_SOURCE } from './dateSerialization.js';
 import { resolveForecastResult } from '../tools/primitives/getPerspectiveView.js';
 import { forecastOrderLine } from '../tools/definitions/getPerspectiveView.js';
 
@@ -189,17 +189,43 @@ describe('resolveForecastResult', () => {
   });
 });
 
+describe('overdue tasks left out of Today', () => {
+  const candidates = [
+    task('overdue', { effectiveDueDate: at(10, 23) }),
+    task('overdueFlagged', { effectiveDueDate: at(10), flagged: true }),
+    task('overduePlannedToday', { effectiveDueDate: at(10), effectivePlannedDate: at(11) }),
+    task('dueEarlierToday', { effectiveDueDate: at(11, 7) }),
+    task('dueTomorrow', { effectiveDueDate: at(12) }),
+    task('plannedYesterday', { effectivePlannedDate: at(10) }),
+  ];
+
+  it('counts only tasks due before today that Today does not list', () => {
+    expect(buildForecastToday(candidates, resolveForecastSettings(RAW), NOW).overdueNotShownCount).toBe(1);
+  });
+
+  it('adds the older ones the script counted', () => {
+    const { info } = resolveForecastResult({ settings: RAW, candidates, overdueBeforeWindow: 2 }, NOW);
+    expect(info.overdueNotShownCount).toBe(3);
+    expect(forecastOrderLine(info)).toMatch(/ 3 overdue, not shown\.$/);
+  });
+
+  it('says nothing when there are none', () => {
+    const { info } = resolveForecastResult({ settings: RAW, candidates: [] }, NOW);
+    expect(forecastOrderLine(info)).not.toMatch(/overdue/);
+  });
+});
+
 describe('forecastOrderLine', () => {
   it('says whether the order is the user\'s or a time sort', () => {
-    expect(forecastOrderLine({ orderSource: 'custom', customOrderedCount: 3, totalCount: 5 }))
+    expect(forecastOrderLine({ orderSource: 'custom', customOrderedCount: 3, totalCount: 5, overdueNotShownCount: 0 }))
       .toBe('Today, in your Forecast order (2 not yet ordered, by time at the end).');
-    expect(forecastOrderLine({ orderSource: 'time', customOrderedCount: 0, totalCount: 2 }))
+    expect(forecastOrderLine({ orderSource: 'time', customOrderedCount: 0, totalCount: 2, overdueNotShownCount: 0 }))
       .toMatch(/sorted by time/);
   });
 
   it('flags settings that could not be read', () => {
     expect(forecastOrderLine({
-      orderSource: 'time', customOrderedCount: 0, totalCount: 0,
+      orderSource: 'time', customOrderedCount: 0, totalCount: 0, overdueNotShownCount: 0,
       settingErrors: { _ForecastAllowCustomOrder: 'boom' },
     })).toMatch(/Could not read settings: _ForecastAllowCustomOrder/);
   });
@@ -212,5 +238,40 @@ describe('getPerspectiveView.js Forecast branch', () => {
     for (const key of FORECAST_SETTING_KEYS) {
       expect(script).toContain(`"${key}"`);
     }
+  });
+
+  it('counts tasks overdue from before its window instead of returning them', () => {
+    const now = new Date();
+    const day = (n: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + n, 12);
+    const Status = Object.fromEntries(
+      ['Available', 'Blocked', 'Completed', 'Dropped', 'DueSoon', 'Next', 'Overdue'].map(s => [s, s])
+    );
+    const omni = (id: string, extra: object) => ({
+      id: { primaryKey: id }, name: id, flagged: false, tags: [], taskStatus: 'Overdue', ...extra,
+    });
+    const Perspective = {
+      BuiltIn: Object.fromEntries(
+        ['Inbox', 'Projects', 'Tags', 'Forecast', 'Flagged', 'Review'].map(n => [n, { name: n }])
+      ),
+    };
+    const flattenedTasks = [
+      omni('old', { effectiveDueDate: day(-5) }),
+      omni('oldFlagged', { effectiveDueDate: day(-5), flagged: true }),
+      omni('oldDone', { effectiveDueDate: day(-5), taskStatus: 'Completed' }),
+      omni('yesterday', { effectiveDueDate: day(-1) }),
+      omni('nextWeek', { effectiveDueDate: day(7), taskStatus: 'Available' }),
+    ];
+    // formatDate comes from the executor's prelude, as in scriptExecution.ts.
+    const run = new Function(
+      'Perspective', 'Task', 'settings', 'flattenedTasks', 'argv', 'document',
+      `${JXA_FORMAT_DATE_SOURCE}\n${script}\nreturn getPerspectiveViewByName('Forecast');`
+    );
+    const { forecast } = JSON.parse(
+      run(Perspective, { Status }, { objectForKey: () => null }, flattenedTasks, undefined, { windows: [] })
+    );
+
+    expect(forecast.overdueBeforeWindow).toBe(1);
+    expect(forecast.candidates.map((c: any) => c.id)).toEqual(['oldFlagged', 'yesterday']);
+    expect(resolveForecastResult(forecast, now).info.overdueNotShownCount).toBe(2);
   });
 });

@@ -157,6 +157,8 @@ export interface ForecastToday<T extends ForecastCandidate> {
   orderSource: ForecastOrderSource;
   /** Items placed by the user's dragged order (the rest follow, by time). */
   customOrderedCount: number;
+  /** Candidates due before today that Today leaves out (they're in Past). */
+  overdueNotShownCount: number;
 }
 
 /**
@@ -171,9 +173,16 @@ export function buildForecastToday<T extends ForecastCandidate>(
   settings: ForecastSettings,
   now: Date,
 ): ForecastToday<T> {
-  const members = candidates
-    .map(task => ({ ...task, forecastReasons: forecastTodayReasons(task, settings, now) }))
-    .filter(task => task.forecastReasons.length > 0);
+  const evaluated = candidates
+    .map(task => ({ ...task, forecastReasons: forecastTodayReasons(task, settings, now) }));
+  const members = evaluated.filter(task => task.forecastReasons.length > 0);
+
+  // An overdue task can still be in Today (flagged, tagged, planned today), so
+  // only those left out are counted.
+  const { start } = dayBounds(now);
+  const overdueNotShownCount = evaluated.filter(
+    t => t.forecastReasons.length === 0 && t.effectiveDueDate !== null && new Date(t.effectiveDueDate) < start
+  ).length;
 
   const useCustom = settings.allowCustomOrder && !settings.organizedIntoGroups;
   const customList = useCustom ? settings.flatCustomOrder[forecastOrderKey(now)] ?? [] : [];
@@ -194,5 +203,6 @@ export function buildForecastToday<T extends ForecastCandidate>(
     items: [...placed, ...rest],
     orderSource: useCustom && placed.length > 0 ? 'custom' : 'time',
     customOrderedCount: placed.length,
+    overdueNotShownCount,
   };
 }
