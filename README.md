@@ -21,7 +21,7 @@ This server bridges AI assistants and your OmniFocus database. Through natural c
 
 ### Prerequisites
 
-- macOS with [OmniFocus](https://www.omnigroup.com/omnifocus) installed
+- macOS with [OmniFocus](https://www.omnigroup.com/omnifocus) installed. Planned dates and repeats need OmniFocus 4.7 or later. The server is developed against OmniFocus 4; older versions aren't tested.
 - Node.js 20 or later (for `npx`)
 
 The first time the server talks to OmniFocus, macOS will ask you to allow automation access. Grant it once and you're set.
