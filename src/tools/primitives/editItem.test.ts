@@ -362,14 +362,18 @@ describe('editItem generateAppleScript', () => {
       expect(script).not.toContain('marked reviewed');
     });
 
-    it('does not generate markReviewed for tasks', () => {
-      const script = generateAppleScript({
-        itemType: 'task',
-        name: 'T',
-        markReviewed: true,
-      });
-      expect(script).not.toContain('last review date');
-      expect(script).not.toContain('marked reviewed');
+    it.each([
+      [{ markReviewed: true }],
+      [{ newFolderName: 'Work' }],
+      [{ newProjectStatus: 'onHold' as const }],
+    ])('refuses %o on a task instead of skipping it', fields => {
+      expect(() => generateAppleScript(makeParams(fields))).toThrow(/projects only/);
+    });
+
+    it('names every project-only field in one refusal', () => {
+      expect(() => generateAppleScript(makeParams({ newFolderName: 'Work', markReviewed: true }))).toThrow(
+        'newFolderName, markReviewed apply to projects only.'
+      );
     });
   });
 });
