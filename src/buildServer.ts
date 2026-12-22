@@ -19,6 +19,7 @@ import * as listPerspectivesTool from './tools/definitions/listPerspectives.js';
 import * as getPerspectiveViewTool from './tools/definitions/getPerspectiveView.js';
 import * as listTagsTool from './tools/definitions/listTags.js';
 import * as createTagTool from './tools/definitions/createTag.js';
+import * as getForecastTool from './tools/definitions/getForecast.js';
 
 /**
  * Server construction, factored out of `server.ts` (issue #80).
@@ -45,6 +46,7 @@ TOOL GUIDANCE:
 - Prefer query_omnifocus over dump_database for targeted lookups (85-95% context savings)
 - Use the "fields" parameter to request only needed fields
 - Use "summary: true" for quick counts without full data
+- Use get_forecast for what is overdue and coming up, grouped by date
 - For batch operations, prefer batch_add_items/batch_remove_items over repeated single calls
 
 RESOURCES:
@@ -182,6 +184,13 @@ export function createOmniFocusServer(): BuiltServer {
     "Create a new tag in OmniFocus, optionally nested under an existing parent tag",
     createTagTool.schema.shape,
     withUpgradeNudge(createTagTool.handler)
+  );
+
+  server.tool(
+    "get_forecast",
+    "Get overdue and upcoming due, planned, and deferred tasks, grouped by date",
+    getForecastTool.schema.shape,
+    withUpgradeNudge(getForecastTool.handler)
   );
 
   rejectUnknownArguments(server);
