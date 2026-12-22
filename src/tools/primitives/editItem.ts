@@ -6,6 +6,7 @@ import { generateDateAssignmentV2 } from '../../utils/dateFormatting.js';
 import {
   escapeAppleScriptString,
   escapeForJsonInAppleScript,
+  explainPlannedDateFailure,
   generateFolderLookupScript,
   generateProjectLookupScript,
   generateOccurrenceGuardScript,
@@ -647,7 +648,7 @@ export async function editItem(params: EditItemParams): Promise<{
     
     return {
       success: false,
-      error: error?.message || "Unknown error in editItem"
+      error: explainPlannedDateFailure(error, params.newPlannedDate) || error?.message || "Unknown error in editItem"
     };
   }
 }

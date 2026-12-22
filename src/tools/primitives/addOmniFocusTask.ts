@@ -6,6 +6,7 @@ import { createDateOutsideTellBlock } from '../../utils/dateFormatting.js';
 import {
   escapeAppleScriptString,
   escapeForJsonInAppleScript,
+  explainPlannedDateFailure,
   generateProjectLookupScript,
   JSON_ESCAPE_HANDLER,
 } from '../../utils/appleScriptHelpers.js';
@@ -387,7 +388,7 @@ export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<
     console.error("Error in addOmniFocusTask:", error);
     return {
       success: false,
-      error: error?.message || "Unknown error in addOmniFocusTask"
+      error: explainPlannedDateFailure(error, params.plannedDate) || error?.message || "Unknown error in addOmniFocusTask"
     };
   }
 } 
