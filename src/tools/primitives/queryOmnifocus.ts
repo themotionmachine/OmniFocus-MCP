@@ -273,6 +273,10 @@ export async function queryOmnifocus(params: QueryOmnifocusParams): Promise<Quer
 function generateQueryScript(params: QueryOmnifocusParams): string {
   const { entity, filters = {}, fields, limit, sortBy, sortOrder, includeCompleted = false, summary = false } = params;
 
+  // A caller naming one exact task wants it back whatever its status, e.g. to
+  // re-read a task it just completed (#83).
+  const keepCompleted = includeCompleted || (entity === 'tasks' && !!filters.taskId);
+
   // Build the JXA script based on the entity type and filters
   return `(() => {
     try {
@@ -425,7 +429,7 @@ function generateQueryScript(params: QueryOmnifocusParams): string {
       // Apply filters
       let filtered = items.filter(item => {
         // Skip completed/dropped unless explicitly requested
-        if (!${includeCompleted}) {
+        if (!${keepCompleted}) {
           if (entityType === "tasks") {
             if (item.taskStatus === Task.Status.Completed || 
                 item.taskStatus === Task.Status.Dropped) {
@@ -501,7 +505,8 @@ function generateTaskCandidates(filters: any, includeCompleted: boolean): string
   // project.flattenedTasks does not, so the project narrowings add it back
   // (_projectTasks). tag.remainingTasks already includes a tagged project's.
   if (filters.taskId) {
-    // A direct lookup, where taskName has to walk every task.
+    // A direct lookup, where taskName has to walk every task. byIdentifier also
+    // resolves a project's OmniJS id to its root task.
     const safeId = escapeJXA(filters.taskId);
     body = `
       var t = Task.byIdentifier("${safeId}");
@@ -606,7 +611,15 @@ function generateFilterConditions(entity: string, filters: any): string {
     }
 
     if (filters.taskId) {
-      conditions.push(`if (item.id.primaryKey !== "${escapeJXA(filters.taskId)}") return false;`);
+      // Either id namespace, as in the projectId filter: a root task also
+      // matches its project's OmniJS id, which Task.byIdentifier accepts.
+      const safeId = escapeJXA(filters.taskId);
+      conditions.push(`
+        if (item.id.primaryKey !== "${safeId}" &&
+            !(item.project && item.project.id.primaryKey === "${safeId}")) {
+          return false;
+        }
+      `);
     }
 
     if (filters.taskName) {

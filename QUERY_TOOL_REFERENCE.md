@@ -80,7 +80,7 @@ No filter applies to `entity: "folders"`. A folder query returns every folder, m
 - On tasks, the value `"inbox"` (any case, exactly that word) also matches inbox tasks. It still matches tasks in any project whose name contains "inbox". No other value matches inbox tasks.
 - On projects, `"inbox"` has no special meaning.
 
-**`taskId`** (tasks only): exact match on the task's id — the id `query_omnifocus` returns and `edit_item` accepts. A direct lookup rather than a scan of every task, so prefer it over `taskName` whenever the id is known. A project's id finds its root task. An unknown id matches nothing.
+**`taskId`** (tasks only): exact match on the task's id — the id `query_omnifocus` returns and `edit_item` accepts. A direct lookup rather than a scan of every task, so prefer it over `taskName` whenever the id is known. It returns the task even if it is completed or dropped, whatever `includeCompleted` says; any other filters still apply. A project's id finds its root task. An unknown id matches nothing.
 
 **`taskName`** (tasks only): case-insensitive substring match on the task name.
 
@@ -179,7 +179,7 @@ The item's date is set and falls **on or after local midnight N days ago**, with
 
 ### includeCompleted
 
-With `includeCompleted: false` (the default), these are excluded before any filter runs:
+With `includeCompleted: false` (the default), these are excluded before any filter runs, except in a `taskId` lookup:
 
 - **tasks**: status `Completed` or `Dropped`
 - **projects**: status `Done` or `Dropped`, and any project inside a dropped folder, including one nested at any depth below a dropped folder, even if its own status is still `Active`

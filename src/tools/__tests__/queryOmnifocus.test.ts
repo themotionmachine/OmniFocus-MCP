@@ -72,9 +72,50 @@ describe('generateFilterConditions - taskName', () => {
 // generateFilterConditions - injection safety (all filters)
 // ============================================================
 describe('generateFilterConditions - taskId', () => {
-  it('matches the exact id, escaped', () => {
-    const result = generateFilterConditions('tasks', { taskId: 'a"b' });
-    expect(result).toContain('if (item.id.primaryKey !== "a\\"b") return false;');
+  it('is escaped in the lookup and the condition', () => {
+    const src = primitives.generateTaskCandidates({ taskId: 'a"b' }, false);
+    expect(src).toContain('Task.byIdentifier("a\\"b")');
+    const condition = generateFilterConditions('tasks', { taskId: 'a"b' });
+    expect(condition).toContain('item.id.primaryKey !== "a\\"b"');
+    expect(condition).toContain('item.project.id.primaryKey === "a\\"b"');
+  });
+
+  // Runs the whole generated script against a one-task database.
+  function lookup(taskId: string, taskStatus: string, params: any = {}) {
+    const script = primitives.generateQueryScript({
+      entity: 'tasks', fields: ['id'], ...params, filters: { taskId, ...params.filters },
+    });
+    const task = { id: { primaryKey: 'root1' }, name: 'T', flagged: false, taskStatus, project: { id: { primaryKey: 'proj1' } } };
+    const Task = {
+      Status: { Completed: 'Completed', Dropped: 'Dropped', Available: 'Available' },
+      // Like OmniJS, accepts the project's own id as well as its root task's.
+      byIdentifier: (id: string) => (id === 'root1' || id === 'proj1' ? task : null),
+    };
+    const result = JSON.parse(new Function('Task', 'Project', 'Folder', 'flattenedFolders', `return ${script}`)(
+      Task, { Status: {} }, { Status: {} }, []
+    ));
+    expect(result.error).toBeNull();
+    return result.items.map((i: any) => i.id);
+  }
+
+  it('returns the task whatever its status, without includeCompleted', () => {
+    for (const status of ['Available', 'Completed', 'Dropped']) {
+      expect(lookup('root1', status)).toEqual(['root1']);
+      expect(lookup('root1', status, { includeCompleted: false })).toEqual(['root1']);
+    }
+  });
+
+  it("finds the root task from a project's OmniJS id", () => {
+    expect(lookup('proj1', 'Available')).toEqual(['root1']);
+    expect(lookup('nope', 'Available')).toEqual([]);
+  });
+
+  it('still applies the other filters', () => {
+    expect(lookup('root1', 'Completed', { filters: { flagged: true } })).toEqual([]);
+  });
+
+  it('leaves the completed/dropped skip on for every other task query', () => {
+    expect(primitives.generateQueryScript({ entity: 'tasks', filters: { taskName: 'x' } })).toContain('if (!false)');
   });
 
   it('is refused for projects', () => {
