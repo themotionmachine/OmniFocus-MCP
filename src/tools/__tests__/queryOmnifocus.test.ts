@@ -556,6 +556,64 @@ describe('formatTasks - sequential display', () => {
   });
 });
 
+describe('formatTasks - group settings when hasChildren is not requested (#95)', () => {
+  it('shows sequencing when hasChildren was not requested', () => {
+    expect(formatTasks([{ name: 'Group', id: 'g1', sequential: true }])).toContain('[sequential]');
+    expect(formatTasks([{ name: 'Group', id: 'g1', sequential: false }])).toContain('[parallel]');
+  });
+
+  it('shows "Complete with last action" either way for a possible group', () => {
+    expect(formatTasks([{ name: 'G', id: 'g1', completedByChildren: true }])).toContain('[complete with last action]');
+    expect(formatTasks([{ name: 'G', id: 'g1', hasChildren: true, completedByChildren: false }]))
+      .toContain('[not complete with last action]');
+  });
+
+  it('hides both for a task known to have no children', () => {
+    const result = formatTasks([{ name: 'Leaf', id: 'l1', hasChildren: false, sequential: true, completedByChildren: true }]);
+    expect(result).not.toContain('[sequential]');
+    expect(result).not.toContain('complete with last action');
+  });
+
+  it('renders nothing for "Complete with last action" when it was not requested', () => {
+    expect(formatTasks([{ name: 'Plain', id: 't1' }])).not.toContain('complete with last action');
+  });
+});
+
+describe('formatProjects - single-action lists and "Complete with last action"', () => {
+  it('names a single-action list in place of its sequencing', () => {
+    const result = formatProjects([{ name: 'Errands', containsSingletonActions: true, sequential: false }]);
+    expect(result).toContain('[single-action list]');
+    expect(result).not.toContain('[parallel]');
+  });
+
+  it('keeps sequencing for an ordinary project', () => {
+    const result = formatProjects([{ name: 'Launch', containsSingletonActions: false, sequential: true }]);
+    expect(result).toContain('[sequential]');
+    expect(result).not.toContain('single-action list');
+  });
+
+  it('renders a requested false even without sequential', () => {
+    expect(formatProjects([{ name: 'Launch', containsSingletonActions: false }])).toContain('[not a single-action list]');
+  });
+
+  it('shows "Complete with last action" for an ordinary project', () => {
+    expect(formatProjects([{ name: 'Launch', completedByChildren: true }])).toContain('[complete with last action]');
+    expect(formatProjects([{ name: 'Launch', completedByChildren: false }])).toContain('[not complete with last action]');
+  });
+
+  it('leaves "Complete with last action" out for a single-action list, where it never applies', () => {
+    const result = formatProjects([{ name: 'Errands', containsSingletonActions: true, completedByChildren: true }]);
+    expect(result).toContain('[single-action list]');
+    expect(result).not.toContain('complete with last action');
+  });
+
+  it('renders neither when they were not requested', () => {
+    const result = formatProjects([{ name: 'Plain' }]);
+    expect(result).not.toContain('single-action list');
+    expect(result).not.toContain('complete with last action');
+  });
+});
+
 describe('formatTasks - dropDate display', () => {
   it('shows dropDate when present', () => {
     const result = formatTasks([
