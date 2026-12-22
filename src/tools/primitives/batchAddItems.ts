@@ -38,6 +38,8 @@ type ItemResult = {
    * a silent fallthrough. Undefined for projects, which have no placement.
    */
   placement?: 'parent' | 'project' | 'inbox';
+  /** The item was created, but its repeat was not set (#162). */
+  repeatError?: string;
 };
 
 // Define the result type for the batch operation
@@ -145,7 +147,8 @@ export async function batchAddItems(items: BatchAddItemsParams[]): Promise<Batch
             results[i] = {
               success: projectResult.success,
               id: projectResult.projectId,
-              error: projectResult.error
+              error: projectResult.error,
+              repeatError: projectResult.repeatError
             };
             if (item.tempId && projectResult.projectId && projectResult.success) {
               tempResolved.set(item.tempId, { id: projectResult.projectId, type: 'project', name: item.name });
@@ -200,7 +203,8 @@ export async function batchAddItems(items: BatchAddItemsParams[]): Promise<Batch
             success: taskResult.success,
             id: taskResult.taskId,
             error: taskResult.error,
-            placement: taskResult.placement
+            placement: taskResult.placement,
+            repeatError: taskResult.repeatError
           };
           if (item.tempId && taskResult.taskId && taskResult.success) {
             tempResolved.set(item.tempId, { id: taskResult.taskId, type: 'task', name: item.name });

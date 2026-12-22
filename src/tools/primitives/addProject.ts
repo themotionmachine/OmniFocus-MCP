@@ -8,7 +8,8 @@ import {
   generateFolderLookupScript,
   JSON_ESCAPE_HANDLER,
 } from '../../utils/appleScriptHelpers.js';
-import { repetitionRuleScript, type RepetitionSpec } from '../../utils/repetitionRule.js';
+import { cleanScriptError } from './editItem.js';
+import { repetitionOnCreateScript, type RepetitionSpec } from '../../utils/repetitionRule.js';
 import { runOsascriptFile } from '../../utils/scriptExecution.js';
 
 // Interface for project creation parameters
@@ -74,10 +75,16 @@ export function generateAppleScript(params: AddProjectParams): string {
 
   // Construct AppleScript with error handling
   let script = JSON_ESCAPE_HANDLER + datePreScript + `
+  set projectId to ""
+  set repeatError to ""
   try
     tell application "OmniFocus"
       tell front document
         ${projectCreationBlock}
+
+        -- Take the id before anything below can fail: the project exists from here
+        -- on, and an error that hides that invites a duplicate on retry (#162).
+        set projectId to id of newProject as string
 
         -- Set project properties
         ${note ? `set note of newProject to "${note}"` : ''}
@@ -92,10 +99,7 @@ export function generateAppleScript(params: AddProjectParams): string {
         ${`set sequential of newProject to ${sequential}`}
         ${params.repeat ? `
           -- Set the repetition rule (#116) after the dates; see repetitionRuleScript.
-          ${repetitionRuleScript('newProject', params.repeat, { isProject: true })}` : ''}
-
-        -- Get the project ID
-        set projectId to id of newProject as string
+          ${repetitionOnCreateScript('newProject', params.repeat, { isProject: true })}` : ''}
 
         -- Add tags if provided
         ${tags.length > 0 ? tags.map(tag => {
@@ -118,10 +122,13 @@ export function generateAppleScript(params: AddProjectParams): string {
         -- Return success with project ID. The name is deliberately NOT echoed:
         -- the caller already knows it, and splicing it into hand-built JSON is
         -- how quotes in a name corrupted the payload (#103).
-        return "{\\\"success\\\":true,\\\"projectId\\\":\\"" & projectId & "\\"}"
+        return "{\\\"success\\\":true,\\\"projectId\\\":\\"" & projectId & "\\",\\\"repeatError\\\":\\"" & my jsonEscape(repeatError) & "\\"}"
       end tell
     end tell
   on error errorMessage
+    if projectId is not "" then
+      return "{\\\"success\\\":false,\\\"projectId\\\":\\"" & projectId & "\\",\\\"error\\\":\\"" & my jsonEscape(errorMessage) & "\\"}"
+    end if
     return "{\\\"success\\\":false,\\\"error\\\":\\"" & my jsonEscape(errorMessage) & "\\"}"
   end try
   `;
@@ -132,7 +139,12 @@ export function generateAppleScript(params: AddProjectParams): string {
 /**
  * Add a project to OmniFocus
  */
-export async function addProject(params: AddProjectParams): Promise<{success: boolean, projectId?: string, error?: string}> {
+export async function addProject(params: AddProjectParams): Promise<{
+  success: boolean,
+  projectId?: string,
+  error?: string,
+  repeatError?: string // The project was created, but its repeat was not set (#162)
+}> {
   let tempFile: string | undefined;
 
   try {
@@ -161,11 +173,21 @@ export async function addProject(params: AddProjectParams): Promise<{success: bo
     try {
       const result = JSON.parse(stdout);
 
+      // Something failed after `make new project`, so the project is there (#162).
+      if (!result.success && result.projectId) {
+        return {
+          success: false,
+          projectId: result.projectId,
+          error: `Project "${params.name}" was created (id: ${result.projectId}) but not fully set up: ${cleanScriptError(result.error)}. Don't create it again; finish it with edit_item.`
+        };
+      }
+
       // Return the result
       return {
         success: result.success,
         projectId: result.projectId,
-        error: result.error
+        error: result.error,
+        repeatError: result.repeatError ? cleanScriptError(result.repeatError) : undefined
       };
     } catch (parseError) {
       console.error("Error parsing AppleScript result:", parseError);

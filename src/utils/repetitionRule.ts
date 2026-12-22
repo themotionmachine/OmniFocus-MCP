@@ -215,6 +215,27 @@ export function repetitionRuleScript(
 }
 
 /**
+ * `repetitionRuleScript` for an item this same script just created (#162).
+ *
+ * The rule can throw (OmniFocus older than 4.7, a read-back mismatch), and by
+ * then the item exists. Letting that reach the script's outer `on error` would
+ * report a failed create, and the caller's retry would make a duplicate. So the
+ * message lands in the AppleScript variable `repeatError`, the rest of the setup
+ * continues, and the result says which part is missing.
+ */
+export function repetitionOnCreateScript(
+  targetVar: string,
+  spec: RepetitionSpec,
+  options: { isProject: boolean }
+): string {
+  return `try
+          ${repetitionRuleScript(targetVar, spec, options)}
+        on error repeatMessage
+          set repeatError to repeatMessage
+        end try`;
+}
+
+/**
  * The changedProperties label for an edit, built at script runtime so a
  * defaulted anchor is reported as the one actually stored — the caller should
  * never have to re-query to learn which date a fixed repeat counts from.
