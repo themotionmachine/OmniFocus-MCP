@@ -12,6 +12,7 @@ import * as addOmniFocusTaskTool from './tools/definitions/addOmniFocusTask.js';
 import * as addProjectTool from './tools/definitions/addProject.js';
 import * as removeItemTool from './tools/definitions/removeItem.js';
 import * as editItemTool from './tools/definitions/editItem.js';
+import * as addAttachmentTool from './tools/definitions/addAttachment.js';
 import * as batchAddItemsTool from './tools/definitions/batchAddItems.js';
 import * as batchRemoveItemsTool from './tools/definitions/batchRemoveItems.js';
 import * as queryOmniFocusTool from './tools/definitions/queryOmnifocus.js';
@@ -133,6 +134,13 @@ export function createOmniFocusServer(): BuiltServer {
     "Edit an existing task or project. Also how you MOVE a task: set newProjectName (or \"\" / \"inbox\"). Prefer moving an existing task over re-creating it — never make duplicates.",
     editItemTool.schema.shape,
     withUpgradeNudge(editItemTool.handler)
+  );
+
+  server.tool(
+    "add_attachment",
+    "Attach a file from this Mac to a task or project",
+    addAttachmentTool.schema.shape,
+    withUpgradeNudge(addAttachmentTool.handler)
   );
 
   server.tool(
