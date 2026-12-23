@@ -12,6 +12,7 @@ export interface CreateTagParams {
   name: string;
   parentTagName?: string; // Name of an existing tag to nest the new tag under
   parentTagID?: string;   // ID of an existing tag to nest the new tag under (takes precedence over parentTagName)
+  allowsNextAction?: boolean; // OmniFocus defaults to true
 }
 
 /**
@@ -52,12 +53,18 @@ export function generateAppleScript(params: CreateTagParams): string {
     creationTarget = 'make new tag with properties {name:"' + name + '"} at end of tags of parentTag';
   }
 
+  // A boolean, so there is nothing to escape. Left unset, OmniFocus uses true.
+  const setAllowsNextAction = params.allowsNextAction === undefined
+    ? ''
+    : `set allows next action of newTag to ${params.allowsNextAction ? 'true' : 'false'}`;
+
   const script = JSON_ESCAPE_HANDLER + `
   try
     tell application "OmniFocus"
       tell front document
         ${parentLookup}
         set newTag to ${creationTarget}
+        ${setAllowsNextAction}
         set tagId to id of newTag as string
         -- The name is deliberately NOT echoed: the caller already knows it, and
         -- splicing it into hand-built JSON is how quotes corrupted payloads (#103).
