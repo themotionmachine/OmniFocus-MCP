@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { fileURLToPath } from 'url';
 
 /**
  * Unknown argument keys must be rejected, not silently stripped. This drives a
@@ -130,5 +131,28 @@ describe('nested objects are strict too', () => {
       arguments: { itemType: 'task', newRepeat: null },
     })) as any;
     expect(r.content[0].text).toContain('Either id or name');
+  });
+});
+
+describe('add_attachment is off until the user allows a folder', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const toolNames = async () => (await (await connectedClient()).listTools()).tools.map((t) => t.name);
+
+  it('is not registered when OMNIFOCUS_MCP_ATTACHMENT_DIRS is empty', async () => {
+    vi.stubEnv('OMNIFOCUS_MCP_ATTACHMENT_DIRS', '');
+    expect(await toolNames()).not.toContain('add_attachment');
+  });
+
+  it('is registered when a folder is set, and refuses a file outside it', async () => {
+    vi.stubEnv('OMNIFOCUS_MCP_ATTACHMENT_DIRS', '/nonexistent-allowed-folder');
+    expect(await toolNames()).toContain('add_attachment');
+    const client = await connectedClient();
+    const result = (await client.callTool({
+      name: 'add_attachment',
+      arguments: { id: 'abc', itemType: 'task', filePath: fileURLToPath(import.meta.url) },
+    })) as any;
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('outside the folders');
   });
 });
