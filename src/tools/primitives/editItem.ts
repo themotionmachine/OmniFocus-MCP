@@ -6,6 +6,7 @@ import { generateDateAssignmentV2 } from '../../utils/dateFormatting.js';
 import {
   escapeAppleScriptString,
   escapeForJsonInAppleScript,
+  explainPlannedDateFailure,
   generateFolderLookupScript,
   generateProjectLookupScript,
   generateOccurrenceGuardScript,
@@ -42,7 +43,8 @@ export interface EditItemParams {
   newFlagged?: boolean;         // New flagged status (false to remove flag, true to add flag)
   newEstimatedMinutes?: number; // New estimated minutes
   newRepeat?: RepetitionSpec | null; // New repetition rule; null clears it (#116)
-  
+  newSequential?: boolean;      // Whether a task's subtasks, or a project's tasks, must be done in order
+
   // Task-specific fields
   newStatus?: TaskStatus;       // New status for tasks (incomplete, completed, dropped, skipped - skipped requires repeating task)
   addTags?: string[];           // Tags to add to the task
@@ -53,7 +55,6 @@ export interface EditItemParams {
   position?: TaskPosition;      // Place among siblings in the target container (#138)
   
   // Project-specific fields
-  newSequential?: boolean;      // Whether the project should be sequential
   newFolderName?: string;       // New folder to move the project to
   newProjectStatus?: ProjectStatus; // New status for projects
   markReviewed?: boolean;       // Mark the project as reviewed (advances next review date)
@@ -63,11 +64,15 @@ export interface EditItemParams {
 
 export class EditItemParamError extends Error {}
 
+/** Fields the script only writes for a project. On a task they would be skipped. */
+const PROJECT_ONLY_FIELDS = ['newFolderName', 'newProjectStatus', 'markReviewed', 'newReviewInterval'] as const;
+
 /**
- * Refuse field combinations that can't mean what the caller intends. Unlike the
- * older type-specific fields (which a wrong itemType silently skips), the #138
- * and #139 fields fail loudly: a nesting or review-interval request that quietly
- * does nothing is a success line for a write that never happened.
+ * Refuse field combinations that can't mean what the caller intends. The #138
+ * and #139 fields and the project-only fields fail loudly rather than being
+ * skipped for the wrong itemType: a request that quietly does nothing is a
+ * success line for a write that never happened. (Task-only fields sent with a
+ * project are still skipped.)
  */
 export function validateEditParams(params: EditItemParams): string | null {
   const moving = params.newParentTaskId !== undefined || params.position !== undefined;
@@ -77,8 +82,11 @@ export function validateEditParams(params: EditItemParams): string | null {
   if (params.newParentTaskId !== undefined && params.newProjectName !== undefined) {
     return 'Pass newParentTaskId or newProjectName, not both: a task nested under a parent follows that parent into its project.';
   }
-  if (params.itemType === 'task' && params.newReviewInterval !== undefined) {
-    return 'newReviewInterval applies to projects only.';
+  if (params.itemType === 'task') {
+    const projectOnly = PROJECT_ONLY_FIELDS.filter(k => params[k] !== undefined);
+    if (projectOnly.length > 0) {
+      return `${projectOnly.join(', ')} ${projectOnly.length === 1 ? 'applies' : 'apply'} to projects only.`;
+    }
   }
   return null;
 }
@@ -273,6 +281,16 @@ export function generateAppleScript(params: EditItemParams): string {
 `;
   }
 
+  // Tasks and projects both carry `sequential`: a sequential task's subtasks,
+  // like a sequential project's tasks, become available one at a time.
+  if (params.newSequential !== undefined) {
+    script += `
+        -- Update sequential status
+        set sequential of foundItem to ${params.newSequential}
+        set end of changedProperties to "sequential"
+`;
+  }
+
   // Repetition rule (#116). `null` clears — chosen over the dates' empty-string
   // convention because the value is an object, so there is no empty form of it.
   // Applies to tasks and projects alike; both can repeat.
@@ -452,15 +470,6 @@ export function generateAppleScript(params: EditItemParams): string {
 
   // Project-specific updates
   if (itemType === 'project') {
-    // Update sequential status
-    if (params.newSequential !== undefined) {
-      script += `
-        -- Update sequential status
-        set sequential of foundItem to ${params.newSequential}
-        set end of changedProperties to "sequential"
-`;
-    }
-    
     // Update project status. OmniFocus rejects setting status to done/dropped
     // directly — those transitions require the mark complete/mark dropped verbs.
     if (params.newProjectStatus !== undefined) {
@@ -639,7 +648,7 @@ export async function editItem(params: EditItemParams): Promise<{
     
     return {
       success: false,
-      error: error?.message || "Unknown error in editItem"
+      error: explainPlannedDateFailure(error, params.newPlannedDate) || error?.message || "Unknown error in editItem"
     };
   }
 }

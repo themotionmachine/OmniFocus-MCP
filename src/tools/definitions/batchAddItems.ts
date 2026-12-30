@@ -136,6 +136,11 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
         message += ` ⚠️ ${misplaced} landed in the inbox despite a requested project or parent.`;
       }
 
+      const withoutRepeat = result.results.filter(r => r.success && r.repeatError).length;
+      if (withoutRepeat > 0) {
+        message += ` ⚠️ ${withoutRepeat} created without the requested repeat; set it with edit_item, don't create them again.`;
+      }
+
       // Include details about added items
       const details = result.results.map((item, index) => {
         if (item.success) {
@@ -145,7 +150,8 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
           // Echo each created id (#104): batch callers otherwise re-query for
           // every id they need for follow-up edits.
           const idText = item.id ? ` (id: ${item.id})` : '';
-          return `- ✅ ${itemType}: "${itemName}"${idText}${where}`;
+          const repeatText = item.repeatError ? ` ⚠️ repeat not set: ${item.repeatError}` : '';
+          return `- ✅ ${itemType}: "${itemName}"${idText}${where}${repeatText}`;
         } else {
           const itemType = args.items[index].type;
           const itemName = args.items[index].name;

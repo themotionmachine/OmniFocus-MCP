@@ -6,10 +6,12 @@ import { createDateOutsideTellBlock } from '../../utils/dateFormatting.js';
 import {
   escapeAppleScriptString,
   escapeForJsonInAppleScript,
+  explainPlannedDateFailure,
   generateProjectLookupScript,
   JSON_ESCAPE_HANDLER,
 } from '../../utils/appleScriptHelpers.js';
-import { repetitionRuleScript, type RepetitionSpec } from '../../utils/repetitionRule.js';
+import { cleanScriptError } from './editItem.js';
+import { repetitionOnCreateScript, type RepetitionSpec } from '../../utils/repetitionRule.js';
 
 // Interface for task creation parameters
 export interface AddOmniFocusTaskParams {
@@ -85,6 +87,8 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
 
   // Construct AppleScript with error handling
   let script = JSON_ESCAPE_HANDLER + datePreScript + `
+  set taskId to ""
+  set repeatError to ""
   try
     tell application "OmniFocus"
       tell front document
@@ -160,6 +164,10 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
           set newTask to make new inbox task with properties {name:"${name}"}
         end if
         
+        -- Take the id before anything below can fail: the task exists from here
+        -- on, and an error that hides that invites a duplicate on retry (#162).
+        set taskId to id of newTask as string
+
         -- Set task properties
         ${note ? `set note of newTask to "${note}"` : ''}
         ${dueDate ? `
@@ -176,7 +184,7 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
         ${params.repeat ? `
           -- Set the repetition rule (#116) after the dates, so a defaulted fixed
           -- anchor sees them. See repetitionRuleScript.
-          ${repetitionRuleScript('newTask', params.repeat, { isProject: false })}` : ''}
+          ${repetitionOnCreateScript('newTask', params.repeat, { isProject: false })}` : ''}
         
         -- Derive placement from container; distinguish real parent vs project root task
         try
@@ -186,7 +194,10 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
           set ctrId to id of ctr as string
           if cclass is "project" then
             set placement to "project"
-          else if cclass is "task" then
+          -- A subtask of an inbox task sits in a container of class "inbox task".
+          -- Missing it here reported "inbox" for a correctly nested task, and the
+          -- handler warned "Parent not found" for a write that had worked.
+          else if cclass is "task" or cclass is "inbox task" then
             if parentTask is not missing value then
               set parentId to id of parentTask as string
               if ctrId is equal to parentId then
@@ -211,9 +222,6 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
           end if
         end try
 
-        -- Get the task ID
-        set taskId to id of newTask as string
-        
         -- Add tags if provided
         ${tags.length > 0 ? tags.map(tag => {
           const sanitizedTag = escapeAppleScriptString(tag);
@@ -235,10 +243,13 @@ export function generateAppleScript(params: AddOmniFocusTaskParams): string {
         -- Return success with task ID and placement. The name is deliberately NOT
         -- echoed here: the caller already knows it, and splicing it into
         -- hand-built JSON is how quotes in a task name corrupted the payload (#103).
-        return "{\\\"success\\\":true,\\\"taskId\\\":\\"" & taskId & "\\",\\\"placement\\\":\\"" & placement & "\\"}"
+        return "{\\\"success\\\":true,\\\"taskId\\\":\\"" & taskId & "\\",\\\"placement\\\":\\"" & placement & "\\",\\\"repeatError\\\":\\"" & my jsonEscape(repeatError) & "\\"}"
       end tell
     end tell
   on error errorMessage
+    if taskId is not "" then
+      return "{\\\"success\\\":false,\\\"taskId\\\":\\"" & taskId & "\\",\\\"error\\\":\\"" & my jsonEscape(errorMessage) & "\\"}"
+    end if
     return "{\\\"success\\\":false,\\\"error\\\":\\"" & my jsonEscape(errorMessage) & "\\"}"
   end try
   `;
@@ -324,7 +335,13 @@ async function verifyTaskResolvable(taskId: string): Promise<boolean> {
 /**
  * Add a task to OmniFocus
  */
-export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<{success: boolean, taskId?: string, error?: string, placement?: 'parent' | 'project' | 'inbox'}> {
+export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<{
+  success: boolean,
+  taskId?: string,
+  error?: string,
+  placement?: 'parent' | 'project' | 'inbox',
+  repeatError?: string // The task was created, but its repeat was not set (#162)
+}> {
   try {
     // Generate AppleScript
     const script = generateAppleScript(params);
@@ -350,6 +367,15 @@ export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<
     try {
       const result = JSON.parse(stdout);
 
+      // Something failed after `make new task`, so the task is there (#162).
+      if (!result.success && result.taskId) {
+        return {
+          success: false,
+          taskId: result.taskId,
+          error: `Task "${params.name}" was created (id: ${result.taskId}) but not fully set up: ${cleanScriptError(result.error)}. Don't create it again; finish it with edit_item.`
+        };
+      }
+
       // Before reporting success, confirm the task actually persisted and is
       // resolvable by the id we're about to hand back (issue #57). Without this,
       // an immediate follow-up edit_item can operate on a not-yet-committed task
@@ -371,7 +397,8 @@ export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<
         success: result.success,
         taskId: result.taskId,
         error: result.error,
-        placement: result.placement
+        placement: result.placement,
+        repeatError: result.repeatError ? cleanScriptError(result.repeatError) : undefined
       };
     } catch (parseError) {
       console.error("Error parsing AppleScript result:", parseError);
@@ -384,7 +411,7 @@ export async function addOmniFocusTask(params: AddOmniFocusTaskParams): Promise<
     console.error("Error in addOmniFocusTask:", error);
     return {
       success: false,
-      error: error?.message || "Unknown error in addOmniFocusTask"
+      error: explainPlannedDateFailure(error, params.plannedDate) || error?.message || "Unknown error in addOmniFocusTask"
     };
   }
 } 

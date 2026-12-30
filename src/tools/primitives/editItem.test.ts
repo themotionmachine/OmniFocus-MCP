@@ -362,14 +362,18 @@ describe('editItem generateAppleScript', () => {
       expect(script).not.toContain('marked reviewed');
     });
 
-    it('does not generate markReviewed for tasks', () => {
-      const script = generateAppleScript({
-        itemType: 'task',
-        name: 'T',
-        markReviewed: true,
-      });
-      expect(script).not.toContain('last review date');
-      expect(script).not.toContain('marked reviewed');
+    it.each([
+      [{ markReviewed: true }],
+      [{ newFolderName: 'Work' }],
+      [{ newProjectStatus: 'onHold' as const }],
+    ])('refuses %o on a task instead of skipping it', fields => {
+      expect(() => generateAppleScript(makeParams(fields))).toThrow(/projects only/);
+    });
+
+    it('names every project-only field in one refusal', () => {
+      expect(() => generateAppleScript(makeParams({ newFolderName: 'Work', markReviewed: true }))).toThrow(
+        'newFolderName, markReviewed apply to projects only.'
+      );
     });
   });
 });
@@ -451,6 +455,26 @@ describe('newReviewInterval (#139)', () => {
   it('refuses newReviewInterval on a task', () => {
     expect(() => generateAppleScript(makeParams({ newReviewInterval: { steps: 1, unit: 'week' } }))).toThrow(
       /projects only/
+    );
+  });
+});
+
+describe('newSequential on a task', () => {
+  it('generates sequential update for a task', () => {
+    const script = generateAppleScript(makeParams({ id: 'T1', newSequential: true }));
+    expect(script).toContain('set sequential of foundItem to true');
+    expect(script).toContain('set end of changedProperties to "sequential"');
+  });
+
+  it('generates sequential update for a task when turning it off', () => {
+    const script = generateAppleScript(makeParams({ id: 'T1', newSequential: false }));
+    expect(script).toContain('set sequential of foundItem to false');
+  });
+
+  it('runs after the #124 guard', () => {
+    const script = generateAppleScript(makeParams({ id: 'T1', newSequential: true }));
+    expect(script.indexOf('set sequential of foundItem')).toBeGreaterThan(
+      script.indexOf('This is a completed occurrence')
     );
   });
 });

@@ -44,10 +44,15 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
       // write just to harvest the id for the follow-up edit.
       const idText = result.projectId ? ` (id: ${result.projectId})` : '';
 
+      // First, because callers often read one line and stop.
+      const repeatWarning = result.repeatError
+        ? `⚠️ The repeat was not set: ${result.repeatError}. The project exists; don't create it again. Set the repeat with edit_item (newRepeat).\n`
+        : '';
+
       return {
         content: [{
           type: "text" as const,
-          text: `✅ Project "${args.name}" created successfully ${locationText}${dueDateText}${tagText}${sequentialText}${idText}.`
+          text: `${repeatWarning}✅ Project "${args.name}" created successfully ${locationText}${dueDateText}${tagText}${sequentialText}${idText}.`
         }]
       };
     } else {
@@ -55,7 +60,8 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
       return {
         content: [{
           type: "text" as const,
-          text: `Failed to create project: ${result.error}`
+          // With an id, the project exists and the error already says so.
+          text: result.projectId ? `⚠️ ${result.error}` : `Failed to create project: ${result.error}`
         }],
         isError: true
       };

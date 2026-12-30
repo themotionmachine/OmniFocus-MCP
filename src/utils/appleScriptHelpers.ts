@@ -258,3 +258,19 @@ export function generateOccurrenceGuardScript(
           end if
         end try`;
 }
+
+/**
+ * Explain an osascript failure caused by `planned date` not being in the
+ * installed OmniFocus's scripting dictionary (#176). The property arrived in
+ * OmniFocus 4.7. Without it the script doesn't compile, so nothing ran, and
+ * osascript only reports "A class name can't go after this identifier. (-2740)".
+ *
+ * Returns null for any other failure, or when the script set no planned date.
+ */
+export function explainPlannedDateFailure(
+  error: unknown,
+  plannedDate: string | undefined
+): string | null {
+  if (plannedDate === undefined || !String((error as Error)?.message).includes('(-2740)')) return null;
+  return 'Planned dates require OmniFocus 4.7 or later. Nothing was changed; call again without the planned date.';
+}
