@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { generateAppleScript as generateAddTaskScript } from './addOmniFocusTask.js';
 import { generateAppleScript as generateAddProjectScript } from './addProject.js';
 import { generateAppleScript as generateCreateTagScript } from './createTag.js';
+import { generateAppleScript as generateCreateFolderScript } from './createFolder.js';
 import { generateAppleScript as generateRemoveItemScript } from './removeItem.js';
 import { generateAppleScript as generateEditItemScript } from './editItem.js';
 
@@ -101,6 +102,23 @@ describe('write-result JSON payload safety (#103)', () => {
       const result = parseReturnedJson(lineContaining(script, 'Parent tag not found'));
       expect(result.success).toBe(false);
       expect(result.error).toBe('Parent tag not found: the "urgent" bucket');
+    });
+  });
+
+  describe('create_folder', () => {
+    it('does not echo the folder name into either success payload', () => {
+      const script = generateCreateFolderScript({ name: HOSTILE });
+      expect(lineContaining(script, '\\"existed\\":false')).not.toContain('policy');
+      expect(lineContaining(script, '\\"existed\\":true')).not.toContain('policy');
+    });
+
+    it('parent-not-found error JSON survives a quoted parent name', () => {
+      for (const parentFolderName of ['the "big" clients', 'Work/the "big" clients']) {
+        const script = generateCreateFolderScript({ name: 'x', parentFolderName });
+        const result = parseReturnedJson(lineContaining(script, 'Parent folder not found'));
+        expect(result.success).toBe(false);
+        expect(result.error).toBe(`Parent folder not found: ${parentFolderName}`);
+      }
     });
   });
 
