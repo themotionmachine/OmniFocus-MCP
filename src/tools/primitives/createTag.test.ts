@@ -39,6 +39,14 @@ describe('createTag generateAppleScript', () => {
     expect(script).toContain('Pa \\"rent\\"');
   });
 
+  it('sets allows next action only when asked', () => {
+    expect(generateAppleScript({ name: 'T' })).not.toContain('allows next action');
+    expect(generateAppleScript({ name: 'T', allowsNextAction: false }))
+      .toContain('set allows next action of newTag to false');
+    expect(generateAppleScript({ name: 'T', allowsNextAction: true }))
+      .toContain('set allows next action of newTag to true');
+  });
+
   it('returns success JSON shape with tagId', () => {
     const script = generateAppleScript({ name: 'T' });
     expect(script).toContain('set tagId to id of newTag as string');
