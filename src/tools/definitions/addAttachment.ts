@@ -5,7 +5,7 @@ import { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.j
 export const schema = z.object({
   id: z.string().describe("Task or project id"),
   itemType: z.enum(['task', 'project']).describe("What kind of item"),
-  filePath: z.string().describe("Absolute path of a file on this Mac (50 MB max)")
+  filePath: z.string().describe("Absolute path, in an allowed folder (50 MB max)")
 });
 
 /** Human-readable size for the success line. */

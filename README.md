@@ -162,8 +162,16 @@ At least one editable field is required — a call with only `id`/`name`/`itemTy
 
 Attach a file from this Mac to a task or project. The server reads the file and embeds it in the OmniFocus database, so it syncs with everything else, under the file's own name.
 
+**Off by default.** The tool appears only when `OMNIFOCUS_MCP_ATTACHMENT_DIRS` names the folders files may come from, because an attachment syncs to every device and an agent could be talked into attaching something private. Set it in your client's config:
+
+```json
+"env": { "OMNIFOCUS_MCP_ATTACHMENT_DIRS": "~/Documents/OmniFocus:~/Downloads" }
+```
+
 - `id` and `itemType` (`task` or `project`)
-- `filePath`: absolute path to a regular file, 50 MB at most
+- `filePath`: absolute path to a regular file in one of those folders, or in a subfolder; 50 MB at most. Symlinks and `..` are resolved before the check, so a link inside an allowed folder can't reach a file outside it.
+
+The [shared daemon](#shared-daemon) takes its environment from whichever client starts it, so one list applies to every client connected to it, and a change takes effect when the daemon next starts. Set the same value in every client, or set `OMNIFOCUS_MCP_NO_DAEMON=1` in a client that needs its own list.
 
 The result names the attachment and how many the item now has. The write is read back: an attachment that doesn't land with the file's exact size is reported as a failure.
 
@@ -305,6 +313,7 @@ Note that the check is on *repeating item plus terminal status*, not on the shap
 | `OMNIFOCUS_MCP_NO_DAEMON` | unset | Set to `1` to skip the daemon entirely and run a dedicated server per client (the pre-daemon behavior). First thing to try if you suspect the daemon. |
 | `OMNIFOCUS_MCP_SOCKET` | `~/.omnifocus-mcp/daemon-<version>.sock` | Override the socket path, e.g. to run an isolated instance. |
 | `OMNIFOCUS_MCP_IDLE_TIMEOUT_MINUTES` | `30` | Idle window after which the server pings the client and exits only if it gets no answer. `0` disables the check. |
+| `OMNIFOCUS_MCP_ATTACHMENT_DIRS` | unset | Folders `add_attachment` may read from, separated by `:`. Absolute, or starting with `~`. The tool is off when this is unset. |
 | `OMNIFOCUS_MCP_MAX_CONCURRENT_OSASCRIPT` | `4` | Maximum concurrent `osascript` calls. Lower it if you still see AppleEvent timeouts. |
 
 ## Roadmap

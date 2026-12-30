@@ -5,6 +5,7 @@ import { Logger } from './utils/logger.js';
 import { setScriptLogger } from './utils/scriptExecution.js';
 import { registerResources } from './resources/index.js';
 import { withUpgradeNudge } from './daemon/upgradeNudge.js';
+import { resolveAttachmentDirs } from './utils/attachmentDirs.js';
 
 // Import tool definitions
 import * as dumpDatabaseTool from './tools/definitions/dumpDatabase.js';
@@ -136,12 +137,16 @@ export function createOmniFocusServer(): BuiltServer {
     withUpgradeNudge(editItemTool.handler)
   );
 
-  server.tool(
-    "add_attachment",
-    "Attach a file from this Mac to a task or project",
-    addAttachmentTool.schema.shape,
-    withUpgradeNudge(addAttachmentTool.handler)
-  );
+  // Off unless the user names folders files may come from: an attachment syncs
+  // to every device, and `filePath` is chosen by the agent.
+  if (resolveAttachmentDirs().length > 0) {
+    server.tool(
+      "add_attachment",
+      "Attach a file from this Mac to a task or project",
+      addAttachmentTool.schema.shape,
+      withUpgradeNudge(addAttachmentTool.handler)
+    );
+  }
 
   server.tool(
     "batch_add_items",

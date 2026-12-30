@@ -1,14 +1,15 @@
-import { readFileSync, statSync, writeFileSync, unlinkSync } from 'fs';
+import { readFileSync, realpathSync, statSync, writeFileSync, unlinkSync } from 'fs';
 import { basename, isAbsolute, join } from 'path';
 import { tmpdir } from 'os';
 import { escapeAppleScriptString, JSON_ESCAPE_HANDLER } from '../../utils/appleScriptHelpers.js';
 import { runOsascriptFile } from '../../utils/scriptExecution.js';
+import { ATTACHMENT_DIRS_ENV, isInsideDirs, resolveAttachmentDirs } from '../../utils/attachmentDirs.js';
 import { cleanScriptError } from './editItem.js';
 
 export interface AddAttachmentParams {
   id: string;                    // ID of the task or project to attach to
   itemType: 'task' | 'project';
-  filePath: string;              // Absolute path of the file on this Mac
+  filePath: string;              // Absolute path of the file, inside an allowed folder
 }
 
 /**
@@ -26,19 +27,35 @@ function base64(text: string): string {
 }
 
 /**
- * Check that the path names a regular file within the size limit, and return
- * the name it will be attached under. Reads nothing but the file's metadata.
+ * Check that the path names a regular file inside one of the allowed folders
+ * and within the size limit. Reads nothing but the file's metadata.
+ *
+ * Symlinks and `..` are resolved before the folder check, so a link inside an
+ * allowed folder can't reach a file outside it. Callers must read `realPath`,
+ * the path that was checked, not the one passed in.
  */
-export function checkAttachmentFile(filePath: string): { name: string; size: number } {
+export function checkAttachmentFile(
+  filePath: string,
+  allowedDirs: string[]
+): { name: string; size: number; realPath: string } {
+  if (allowedDirs.length === 0) {
+    throw new AddAttachmentParamError(`Attachments are off: ${ATTACHMENT_DIRS_ENV} names no folders.`);
+  }
   if (!isAbsolute(filePath)) {
     throw new AddAttachmentParamError(`filePath must be an absolute path: ${filePath}`);
   }
-  let stats;
+  let realPath: string;
   try {
-    stats = statSync(filePath);
+    realPath = realpathSync.native(filePath);
   } catch {
     throw new AddAttachmentParamError(`File not found: ${filePath}`);
   }
+  if (!isInsideDirs(realPath, allowedDirs)) {
+    throw new AddAttachmentParamError(
+      `File is outside the folders allowed by ${ATTACHMENT_DIRS_ENV} (${allowedDirs.join(', ')}): ${filePath}`
+    );
+  }
+  const stats = statSync(realPath);
   if (!stats.isFile()) {
     throw new AddAttachmentParamError(`Not a regular file: ${filePath}`);
   }
@@ -46,7 +63,7 @@ export function checkAttachmentFile(filePath: string): { name: string; size: num
     const mb = (stats.size / 1e6).toFixed(1);
     throw new AddAttachmentParamError(`File is ${mb} MB; attachments are limited to ${MAX_ATTACHMENT_BYTES / 1e6} MB.`);
   }
-  return { name: basename(filePath), size: stats.size };
+  return { name: basename(filePath), size: stats.size, realPath };
 }
 
 export interface AttachmentScriptParams {
@@ -117,8 +134,8 @@ export async function addAttachment(params: AddAttachmentParams): Promise<{
   const scriptFile = join(tmpdir(), `add_attachment_${crypto.randomUUID()}.applescript`);
 
   try {
-    const { name, size } = checkAttachmentFile(params.filePath);
-    writeFileSync(dataFile, readFileSync(params.filePath).toString('base64'));
+    const { name, size, realPath } = checkAttachmentFile(params.filePath, resolveAttachmentDirs());
+    writeFileSync(dataFile, readFileSync(realPath).toString('base64'));
     writeFileSync(scriptFile, generateAppleScript({ ...params, name, size, dataFile }), { encoding: 'utf8' });
 
     const { stdout, stderr } = await runOsascriptFile(scriptFile);

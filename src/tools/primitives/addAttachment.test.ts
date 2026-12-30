@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { mkdtempSync, writeFileSync, mkdirSync, truncateSync, rmSync } from 'fs';
+import { mkdtempSync, writeFileSync, mkdirSync, truncateSync, rmSync, symlinkSync, realpathSync } from 'fs';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import {
@@ -67,37 +67,94 @@ describe('addAttachment generateAppleScript', () => {
 });
 
 describe('checkAttachmentFile', () => {
-  let dir: string;
+  let base: string;
+  let dir: string;     // the allowed folder
+  let outside: string; // a sibling whose name starts with the allowed folder's
 
   beforeAll(() => {
-    dir = mkdtempSync(join(tmpdir(), 'attach-test-'));
+    base = realpathSync.native(mkdtempSync(join(tmpdir(), 'attach-test-')));
+    dir = join(base, 'allowed');
+    outside = join(base, 'allowed-not');
+    mkdirSync(join(dir, 'a folder'), { recursive: true });
+    mkdirSync(outside);
     writeFileSync(join(dir, 'Folio – Résumé.pdf'), 'pdf bytes');
-    mkdirSync(join(dir, 'a folder'));
+    writeFileSync(join(dir, 'a folder', 'nested.pdf'), 'nested');
+    writeFileSync(join(dir, '..dots.pdf'), 'dots');
+    writeFileSync(join(outside, 'id_ed25519'), 'secret');
     writeFileSync(join(dir, 'huge.bin'), '');
     truncateSync(join(dir, 'huge.bin'), MAX_ATTACHMENT_BYTES + 1); // sparse, so instant
+    symlinkSync(join(outside, 'id_ed25519'), join(dir, 'link.pdf'));
+    symlinkSync(outside, join(dir, 'linked folder'));
+    symlinkSync(join(dir, 'a folder', 'nested.pdf'), join(dir, 'inner link.pdf'));
+    symlinkSync(dir, join(base, 'alias'));
   });
 
   afterAll(() => {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
   });
 
-  it("returns the file's own name and size", () => {
-    expect(checkAttachmentFile(join(dir, 'Folio – Résumé.pdf'))).toEqual({ name: 'Folio – Résumé.pdf', size: 9 });
+  it("returns the file's own name, size and resolved path", () => {
+    const file = join(dir, 'Folio – Résumé.pdf');
+    expect(checkAttachmentFile(file, [dir])).toEqual({ name: 'Folio – Résumé.pdf', size: 9, realPath: file });
+  });
+
+  it('accepts a file in a subfolder, or in any of several folders', () => {
+    expect(checkAttachmentFile(join(dir, 'a folder', 'nested.pdf'), [dir]).size).toBe(6);
+    expect(checkAttachmentFile(join(outside, 'id_ed25519'), [dir, outside]).size).toBe(6);
+  });
+
+  it('accepts a file whose name merely starts with two dots', () => {
+    expect(checkAttachmentFile(join(dir, '..dots.pdf'), [dir]).name).toBe('..dots.pdf');
+  });
+
+  it('refuses everything when no folder is allowed', () => {
+    expect(() => checkAttachmentFile(join(dir, 'Folio – Résumé.pdf'), [])).toThrow(/Attachments are off/);
+  });
+
+  it('refuses a file outside the folders, naming the setting', () => {
+    expect(() => checkAttachmentFile(join(outside, 'id_ed25519'), [dir])).toThrow(
+      /outside the folders allowed by OMNIFOCUS_MCP_ATTACHMENT_DIRS/
+    );
+  });
+
+  it('refuses a path that climbs out with ..', () => {
+    expect(() => checkAttachmentFile(`${dir}/../allowed-not/id_ed25519`, [dir])).toThrow(/outside the folders/);
+  });
+
+  it('refuses a symlink, to a file or through a folder, that leads outside', () => {
+    expect(() => checkAttachmentFile(join(dir, 'link.pdf'), [dir])).toThrow(/outside the folders/);
+    expect(() => checkAttachmentFile(join(dir, 'linked folder', 'id_ed25519'), [dir])).toThrow(/outside the folders/);
+  });
+
+  it('follows a symlink that stays inside, and returns the target to read', () => {
+    expect(checkAttachmentFile(join(dir, 'inner link.pdf'), [dir])).toEqual({
+      name: 'inner link.pdf',
+      size: 6,
+      realPath: join(dir, 'a folder', 'nested.pdf'),
+    });
+  });
+
+  it('accepts an allowed folder that is itself a symlink', () => {
+    expect(checkAttachmentFile(join(dir, 'a folder', 'nested.pdf'), [join(base, 'alias')]).size).toBe(6);
+  });
+
+  it('allows nothing through a folder that does not exist', () => {
+    expect(() => checkAttachmentFile(join(dir, '..dots.pdf'), [join(base, 'gone')])).toThrow(/outside the folders/);
   });
 
   it('refuses a relative path', () => {
-    expect(() => checkAttachmentFile('folio.pdf')).toThrow(/absolute path/);
+    expect(() => checkAttachmentFile('folio.pdf', [dir])).toThrow(/absolute path/);
   });
 
   it('refuses a missing file', () => {
-    expect(() => checkAttachmentFile(join(dir, 'nope.pdf'))).toThrow(/File not found/);
+    expect(() => checkAttachmentFile(join(dir, 'nope.pdf'), [dir])).toThrow(/File not found/);
   });
 
   it('refuses a directory', () => {
-    expect(() => checkAttachmentFile(join(dir, 'a folder'))).toThrow(/Not a regular file/);
+    expect(() => checkAttachmentFile(join(dir, 'a folder'), [dir])).toThrow(/Not a regular file/);
   });
 
   it('refuses a file over the size limit', () => {
-    expect(() => checkAttachmentFile(join(dir, 'huge.bin'))).toThrow(/limited to 50 MB/);
+    expect(() => checkAttachmentFile(join(dir, 'huge.bin'), [dir])).toThrow(/limited to 50 MB/);
   });
 });
