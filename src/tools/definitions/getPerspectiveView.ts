@@ -9,7 +9,7 @@ export const schema = z.object({
 
   includeMetadata: z.boolean().optional().describe("Include project names, tags, dates (default: true)"),
 
-  fields: z.array(z.string()).optional().describe("Only return the listed fields: id, name, note, flagged, dueDate, deferDate, completionDate, taskStatus, projectName, tagNames, estimatedMinutes")
+  fields: z.array(z.string()).optional().describe("Only return the listed fields: id, name, note, flagged, dueDate, deferDate, completionDate, taskStatus, projectName, tagNames, estimatedMinutes, isProject")
 });
 
 export async function handler(args: z.infer<typeof schema>, extra: RequestHandlerExtra) {
@@ -40,7 +40,9 @@ export async function handler(args: z.infer<typeof schema>, extra: RequestHandle
           parts.push(`${checkbox} ${flag}${item.name || 'Unnamed'}`);
           
           // Project context
-          if (item.projectName) {
+          if (item.isProject) {
+            parts.push('(project)');
+          } else if (item.projectName) {
             parts.push(`(${item.projectName})`);
           }
           

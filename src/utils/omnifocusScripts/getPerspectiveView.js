@@ -48,6 +48,50 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       }
     }
 
+    const isFinished = (task) =>
+      task.taskStatus === Task.Status.Completed ||
+      task.taskStatus === Task.Status.Dropped;
+
+    // taskStatus holds one value, and Overdue wins over Blocked: a task that is
+    // deferred, waiting its turn, on hold or has open subtasks still reads
+    // Overdue. The perspective window doesn't count those as available, so work
+    // out whether an overdue task is blocked.
+    function isBlocked(task) {
+      if (task.taskStatus === Task.Status.Blocked) return true;
+      if (task.taskStatus !== Task.Status.Overdue) return false;
+      if (task.effectiveDeferDate && task.effectiveDeferDate > new Date()) return true;
+      if (task.children.some((child) => !isFinished(child))) return true;
+      const project = task.containingProject;
+      if (project && project.status === Project.Status.OnHold) return true;
+      for (let t = task; t; t = t.parent) {
+        const held = t.tags.some(
+          (tag) =>
+            tagAncestryHasStatus(tag, Tag.Status.OnHold) ||
+            tagAncestryHasStatus(tag, Tag.Status.Dropped)
+        );
+        if (held) return true;
+        if (t.parent && t.parent.sequential) {
+          const first = t.parent.children.find((child) => !isFinished(child));
+          if (first && first.id.primaryKey !== t.id.primaryKey) return true;
+        }
+      }
+      return false;
+    }
+
+    // End of the "due soon" window from OmniFocus's Dates & Times preferences.
+    // Granularity 0 counts from this moment; otherwise it is whole days.
+    const dueSoonLimit = (() => {
+      const seconds = Number(settings.objectForKey("DueSoonInterval") ?? 172800);
+      const limit = new Date();
+      if (settings.objectForKey("DueSoonGranularity") === 0) {
+        limit.setTime(limit.getTime() + seconds * 1000);
+      } else {
+        limit.setHours(0, 0, 0, 0);
+        limit.setDate(limit.getDate() + Math.round(seconds / 86400));
+      }
+      return limit;
+    })();
+
     var evaluateActionAvailability = (task, value) => {
       let result;
       // task.completed is unreliable for repeating tasks: a completed occurrence
@@ -56,21 +100,15 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       // for whether an action is finished — keying "remaining"/"completed"/
       // "available" off task.completed let every past occurrence of a repeating
       // task slip through "Availability: Available" and flood perspectives.
-      const isFinished =
-        task.taskStatus === Task.Status.Completed ||
-        task.taskStatus === Task.Status.Dropped;
       if (value === "remaining") {
-        result = !isFinished;
+        result = !isFinished(task);
       } else if (value === "completed") {
         result = task.taskStatus === Task.Status.Completed;
       } else if (value === "dropped") {
         result = task.taskStatus === Task.Status.Dropped;
       } else if (value === "available") {
         // "available" is defined here: https://support.omnigroup.com/documentation/omnifocus/universal/4.3.3/en/glossary/#view-options
-        const isAvailable =
-          task.taskStatus !== Task.Status.Blocked &&
-          (!task.deferDate || task.deferDate <= new Date());
-        result = !isFinished && isAvailable;
+        result = !isFinished(task) && !isBlocked(task);
       } else if (value === "firstAvailable") {
         // "firstAvailable" specifically means the Available status
         result = task.taskStatus === Task.Status.Available;
@@ -81,11 +119,18 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
     };
 
     var evaluateActionStatus = (task, value) => {
-      if (value === "due")
+      if (value === "due") {
+        // A blocked task that is due soon reads Blocked, but the rule includes
+        // "any item which is Due Soon, and which has not been Completed or Dropped"
+        // (https://support.omnigroup.com/documentation/omnifocus/universal/4.7.1/en/custom-perspectives/).
         return (
           task.taskStatus === Task.Status.DueSoon ||
-          task.taskStatus === Task.Status.Overdue
+          task.taskStatus === Task.Status.Overdue ||
+          (task.taskStatus === Task.Status.Blocked &&
+            task.effectiveDueDate !== null &&
+            task.effectiveDueDate < dueSoonLimit)
         );
+      }
       if (value === "flagged") return task.flagged;
       return false;
     };
@@ -98,16 +143,12 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       (task.estimatedMinutes !== null) === value;
     var evaluateActionWithinDuration = (task, value) =>
       task.estimatedMinutes !== null && task.estimatedMinutes <= value;
-    var evaluateActionIsProject = (task, value) =>
-      (task.children &&
-        task.children.length > 0 &&
-        task.containingProject === null) === value;
+    const hasChildren = (task) => Boolean(task.children && task.children.length > 0);
+    var evaluateActionIsProject = (task, value) => isProjectRootTask(task) === value;
     var evaluateActionIsGroup = (task, value) =>
-      (task.children &&
-        task.children.length > 0 &&
-        task.containingProject !== null) === value;
+      (hasChildren(task) && !isProjectRootTask(task)) === value;
     var evaluateActionIsProjectOrGroup = (task, value) =>
-      (task.children && task.children.length > 0) === value;
+      (hasChildren(task) || isProjectRootTask(task)) === value;
     var evaluateActionRepeats = (task, value) =>
       (task.repetitionRule !== null) === value;
     var evaluateActionIsUntagged = (task, value) =>
@@ -141,7 +182,7 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       });
     };
     var evaluateActionIsLeaf = (task, value) =>
-      (!task.children || task.children.length === 0) === value;
+      (!hasChildren(task) && !isProjectRootTask(task)) === value;
     var evaluateActionHasNoProject = (task, value) =>
       (task.containingProject === null) === value;
     // Project.Status has no `SingleActions` member (only Active/Done/Dropped/
@@ -165,15 +206,10 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
     // (https://support.omnigroup.com/documentation/omnifocus/universal/4.8.11/en/glossary/#stalled,
     //  .../#pending — unchanged since 4.3.3.)
     //
-    // The glossary's "no remaining actions" reading is self-contradictory once you
-    // account for how this rule is actually used: every real perspective pairs
-    // {actionHasProjectWithStatus: "stalled"} with {actionAvailability: "remaining"}
-    // at the TASK level (AND'd together). A task can't be "remaining" while its own
-    // project has zero remaining tasks — it would be one. Verified live: that literal
-    // reading matched 25 active projects, almost all placeholder projects with zero
-    // tasks; the classic GTD reading below ("has work left, but none of it is
-    // currently actionable") matched 3 real in-progress projects and is what makes
-    // the paired rule non-vacuous.
+    // "Stalled" is usually paired with {actionAvailability: "remaining"}. No action
+    // can satisfy both, but the project can: it is an item too, and it is what
+    // OmniFocus lists. Projects whose remaining work is merely deferred are not
+    // stalled, and neither are single-action lists.
     // OmniJS doesn't expose an "effectively active" flag on Project — a project's
     // own `.status` stays Active even when a containing folder has been dropped,
     // which hides it from the app despite the field never changing. Walk `.parent`
@@ -188,31 +224,17 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       return false;
     }
 
-    // Memoized per project id for the lifetime of this getPerspectiveViewByName
-    // call: {actionHasProjectWithStatus: "stalled"} is typically paired with
-    // {actionAvailability: "remaining"} at the task level, so evaluateTask calls
-    // into this once per remaining task in a project, not once per project —
-    // without the cache, an N-task stalled project re-scans its own M-task list
-    // N times.
+    // Memoized per project id for the lifetime of this call, since it is asked
+    // once per task rather than once per project.
     var _stalledProjectCache = new Map();
     function isProjectStalled(project) {
       const key = project.id.primaryKey;
       if (_stalledProjectCache.has(key)) return _stalledProjectCache.get(key);
-      const remaining = project.flattenedTasks.filter(
-        (t) => !t.completed && t.taskStatus !== Task.Status.Dropped
-      );
-      const hasActionableTask = remaining.some(
-        (t) =>
-          t.taskStatus === Task.Status.Available ||
-          t.taskStatus === Task.Status.Next ||
-          t.taskStatus === Task.Status.DueSoon ||
-          t.taskStatus === Task.Status.Overdue
-      );
       const result =
         project.status === Project.Status.Active &&
+        !project.containsSingletonActions &&
         !isAncestorFolderDropped(project) &&
-        remaining.length > 0 &&
-        !hasActionableTask;
+        project.flattenedTasks.every(isFinished);
       _stalledProjectCache.set(key, result);
       return result;
     }
@@ -482,21 +504,26 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       return false;
     }
 
+    // Disabled rules (toggled off in the perspective editor), and groups left with
+    // no rules, must leave the tree entirely, not be coerced to a boolean: true
+    // breaks "none" and "any" groups, and false breaks "all" groups.
+    function pruneRules(rules) {
+      if (!Array.isArray(rules)) return [];
+      return rules
+        .filter((rule) => rule.disabledRule === undefined)
+        .map((rule) =>
+          rule.aggregateType && rule.aggregateRules
+            ? { ...rule, aggregateRules: pruneRules(rule.aggregateRules) }
+            : rule
+        )
+        .filter((rule) => !rule.aggregateRules || rule.aggregateRules.length > 0);
+    }
+
+    // `filters` must already be pruned. No rules at all means no constraint.
     function evaluateTask(task, filters, aggregationType = "all") {
-      if (!Array.isArray(filters) || filters.length === 0) return true;
+      if (filters.length === 0) return true;
 
-      // Disabled rules (toggled off in the perspective editor) must be excluded
-      // from aggregation entirely, not coerced to a boolean. Coercing them to
-      // true breaks "none" groups (every result must be false) and would create
-      // false positives in "any" groups; coercing to false breaks "all" groups.
-      const activeFilters = filters.filter(
-        (filter) => filter.disabledRule === undefined
-      );
-
-      // A group consisting only of disabled rules imposes no constraint.
-      if (activeFilters.length === 0) return true;
-
-      const results = activeFilters.map((filter) => {
+      const results = filters.map((filter) => {
         if (filter.aggregateType && filter.aggregateRules) {
           // Handle nested aggregate rules
           return evaluateTask(
@@ -541,6 +568,7 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       return {
         id: task.id.primaryKey,
         name: task.name,
+        isProject: isProjectRootTask(task),
         completed: Boolean(task.completed),
         flagged: Boolean(task.flagged),
         note: task.note || "",
@@ -593,9 +621,7 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
     let unknownRuleTypes = [];
     let tasksEvaluated = 0;
 
-    // A project's own root task ("project header" row). Action-list
-    // perspectives display actions, not the project root, so OmniFocus hides
-    // these in the GUI; we must skip them to avoid spurious header rows.
+    // Every project has a root task that stands for the project itself.
     function isProjectRootTask(task) {
       const proj = task.containingProject;
       return !!(
@@ -605,11 +631,31 @@ function getPerspectiveViewByName(perspectiveName, limit = 100) {
       );
     }
 
+    function asksForProjects(rules) {
+      return rules.some(
+        (rule) =>
+          rule.actionIsProject === true ||
+          rule.actionIsProjectOrGroup === true ||
+          (rule.aggregateRules && asksForProjects(rule.aggregateRules))
+      );
+    }
+
     if (isCustomPerspective && perspectiveRules) {
+      const activeRules = pruneRules(perspectiveRules);
+      // OmniFocus lists a project that matches the rules as an item in its own
+      // right. It lists a matching single-action list only in perspectives
+      // organized by project, a setting OmniJS doesn't expose, so leave those out
+      // unless a rule asks for projects.
+      const includeLists = asksForProjects(activeRules);
       flattenedTasks.forEach((task) => {
         tasksEvaluated++;
-        if (isProjectRootTask(task)) return;
-        if (evaluateTask(task, perspectiveRules, perspectiveAggregation)) {
+        if (
+          !includeLists &&
+          isProjectRootTask(task) &&
+          task.containingProject.containsSingletonActions
+        )
+          return;
+        if (evaluateTask(task, activeRules, perspectiveAggregation)) {
           filteredTasks.push(getTaskDetails(task));
         }
       });
